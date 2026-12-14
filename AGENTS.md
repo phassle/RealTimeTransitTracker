@@ -50,7 +50,11 @@ Real-time Leaflet map of Swedish public-transport vehicles, polled ~2s from Traf
 
 ### Skills — `.agents/skills/<name>/SKILL.md`
 
-**Check this directory first** — 25 skills live here, each invokable via the Skill tool. Match the task to a skill's `description` before improvising. Project-specific:
+**Check this directory first** — match the task to a skill's `description` before improvising. Matt Pocock's engineering and productivity skills include `diagnosing-bugs`, `to-spec`, and `to-tickets`; legacy commands remain for existing workflows.
+
+**Project triage rule:** Before assigning a state, apply [the sensitivity policy](triage/sensitivity-map.yml) to both the request and likely affected paths. Highest match wins; use the default tier for uncertain data access. Apply `data-sensitivity:<tier>` and `review:human-required` for confidential/restricted or `review:agent-auto` for none/internal. Record the matching reason and route. Never auto-merge confidential/restricted work; require human implementation for sensitive judgment calls. Review labels alone do not enforce this rule.
+
+Project-specific:
 
 - [add-operator](.agents/skills/add-operator/SKILL.md) — add a regional operator to the map
 - [refresh-trip-mapping](.agents/skills/refresh-trip-mapping/SKILL.md) — rebuild the GTFS static trip mapping
