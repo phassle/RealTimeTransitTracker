@@ -56,6 +56,15 @@ function isChronologicalSnapshots(snapshots) {
   return true;
 }
 
+function restoreVehicle(vehicle) {
+  // Older v1 exports serialized protobuf uint64 timestamps as two signed words.
+  const timestamp = vehicle?.timestamp;
+  if (!Number.isInteger(timestamp?.low) || !Number.isInteger(timestamp.high)) return vehicle;
+  const seconds = timestamp.high * 2 ** 32 + (timestamp.low >>> 0);
+  if (!Number.isSafeInteger(seconds) || seconds < 0) throw new RecordingError('Invalid vehicle timestamp.');
+  return { ...vehicle, timestamp: seconds };
+}
+
 function isValidSnapshot(s) {
   return (
     s != null &&
@@ -97,7 +106,7 @@ export function parseRecording(input) {
   return {
     version: data.version,
     windowMs: typeof data.windowMs === 'number' ? data.windowMs : DEFAULT_WINDOW_MS,
-    snapshots: data.snapshots,
+    snapshots: data.snapshots.map(s => ({ ...s, vehicles: s.vehicles.map(restoreVehicle) })),
   };
 }
 

@@ -195,6 +195,7 @@ function App() {
     return (
       <div className="command-workspace">
         <CommandCenter
+          theme={theme}
           vehicles={allVehicles}
           feeds={feedOutcomes}
           place={place}

@@ -38,6 +38,14 @@ function makeFakeMap() {
 }
 
 describe('CommandCenter', () => {
+  it('honors dark tiles on both the flat and tilted demo map', () => {
+    const { FakeMap, props } = makeFakeMap();
+    render(<CommandCenter demoRecording={slussenRecording} theme="dark" MapComponent={FakeMap} />);
+    expect(props.last.theme).toBe('dark');
+    fireEvent.click(screen.getByRole('button', { name: '3D' }));
+    expect(props.last.theme).toBe('dark');
+  });
+
   it('exposes missing intervals without hovering and announces the scrubbed clock time', () => {
     const { FakeMap } = makeFakeMap();
     render(<CommandCenter demoRecording={slussenRecording} MapComponent={FakeMap} />);
@@ -126,6 +134,25 @@ describe('CommandCenter', () => {
       expect(answer.textContent).toMatch(/Demoinspelning.*Replay.*14:27:00.*2 i händelsen.*demo:1.*demo:2/);
       expect(answer.textContent).not.toMatch(/demo:3|14:32/);
       expect(within(answer).getAllByRole('link')).toHaveLength(2);
+      expect(network).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the opted-in model but not the question when changing incidents', async () => {
+      const network = vi.fn(async () => Response.json([['vilka fordon', 'list']]));
+      vi.stubGlobal('fetch', network);
+      const { FakeMap } = makeFakeMap();
+      const poll = minute => (
+        <CommandCenter vehicles={[...stuck(), { ...stuck()[0], id: 'sl:other', line: '8', latitude: 59.45 }]}
+          now={() => minute * MIN} cameras={[]} MapComponent={FakeMap} />
+      );
+      const { rerender } = render(poll(0));
+      for (let t = 1; t <= 5; t++) rerender(poll(t));
+      fireEvent.click(screen.getByRole('button', { name: /Line 4/ }));
+      fireEvent.change(screen.getByLabelText('Fråga om händelsen'), { target: { value: 'Vilka fordon?' } });
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hämta lokal AI' })));
+      fireEvent.click(screen.getByRole('button', { name: /Line 8/ }));
+      expect(screen.getByLabelText('Fråga om händelsen').value).toBe('');
+      expect(screen.getByRole('button', { name: 'Stäng av lokal AI' })).toBeDefined();
       expect(network).toHaveBeenCalledTimes(1);
     });
 
@@ -235,6 +262,25 @@ describe('CommandCenter', () => {
     expect(answer()).toMatch(/Trafiklab.*Live.*14:33:00/);
     expect(answer()).toContain('Datakällan är inaktuell');
     expect(answer()).toMatch(/1 okänd position.*sl:bus-1.*14:27:00.*inaktuell position/);
+  });
+
+  it('does not use a Slussen entry link as evidence about a different region', () => {
+    const { FakeMap } = makeFakeMap();
+    const poll = minute => (
+      <CommandCenter place="slussen" cameras={[]} MapComponent={FakeMap} now={() => minute * MIN}
+        vehicles={[{ ...stuck()[0], operator: 'vasttrafik', id: 'vt:1', latitude: 57.7, longitude: 11.97 }]} />
+    );
+    const { rerender } = render(poll(0));
+    for (let t = 1; t <= 5; t++) rerender(poll(t));
+    fireEvent.click(screen.getByRole('button', { name: /Line 4/ }));
+    const ask = value => {
+      fireEvent.change(screen.getByLabelText('Fråga om händelsen'), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: 'Fråga' }));
+      return screen.getByLabelText('Svar').textContent;
+    };
+    expect(ask('Vad händer vid Slussen?')).toContain('Frågan stöds inte');
+    expect(ask('Var är händelsen?')).toContain('Platsen är okänd');
+    expect(screen.getByLabelText('Undersökningsområde').textContent).not.toContain('Slussen');
   });
 
   it('answers Swedish time, place and vehicle questions, not unrelated questions or guessed causes', () => {
@@ -386,6 +432,28 @@ describe('CommandCenter', () => {
     fireEvent.change(screen.getByRole('slider'), { target: { value: Date.parse('2026-06-15T14:20:00+02:00') } });
     expect(screen.queryByLabelText('Undersökningsområde')).toBeNull();
     expect(props.last.investigationGeometry).toBeNull();
+  });
+
+  it('orders available fixes by observation time across the map, trail and area', () => {
+    const { FakeMap, props } = makeFakeMap();
+    const poll = (received, observed, longitude = 18.0725) => (
+      <CommandCenter vehicles={[{ ...stuck()[0], latitude: 59.32, longitude, timestamp: observed }]}
+        now={() => received * 1000} cameras={[]} MapComponent={FakeMap} investigationArea={testArea} />
+    );
+    const { rerender } = render(poll(0, 0));
+    for (let t = 60; t <= 300; t += 60) rerender(poll(t, t));
+    fireEvent.click(screen.getByRole('button', { name: /Line 4/ }));
+    rerender(poll(315, 270, 18.075));
+    const times = () => props.last.observedTrails.flatMap(s => s.points.map(p => p.time));
+    expect(times().slice(-3)).toEqual([240000, 270000, 300000]);
+    expect(props.last.vehicles[0].timestamp).toBe(300);
+    expect(screen.getByText('1 inom området, 1 i händelsen')).toBeDefined();
+    rerender(poll(320, 360, 18.076));
+    expect(times().at(-1)).toBe(300000);
+    expect(props.last.vehicles[0].timestamp).toBe(300);
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 300000 } });
+    expect(times()).not.toContain(270000);
+    expect(props.last.vehicles[0].timestamp).toBe(300);
   });
 
   it('does not refresh a frozen fix or fall back from missing coordinates to a prior position', () => {

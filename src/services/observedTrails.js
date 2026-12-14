@@ -1,13 +1,12 @@
-import { OBSERVATION_FRESH_MS, observationGap, observedPosition } from './observationContinuity';
+import { OBSERVATION_FRESH_MS, fixTime, observedPosition } from './observationContinuity';
 
-// Only use membership known at the playhead. Include the approach to the
-// incident, but never start playback before the incident itself.
 export function observedTrails(snapshots, incident, through) {
   if (incident?.subject.kind !== 'geographic') return null;
-  const tracks = new Map(incident.vehicleIds.map(id => [id, {}]));
+  const tracks = new Map(incident.vehicleIds.map(id => [id, { fixes: new Map(), breaks: [] }]));
   const segments = [];
   const gaps = [];
   let playbackStart = null;
+  let previousReceipt;
   for (const snapshot of snapshots) {
     const { time } = snapshot;
     if (time > through) break;
@@ -15,28 +14,38 @@ export function observedTrails(snapshots, incident, through) {
       const track = tracks.get(vehicle.id);
       if (!track || !observedPosition(vehicle, snapshot)) continue;
       track.presentAt = time;
-      if (track.time === time || (vehicle.timestamp != null && track.timestamp === Number(vehicle.timestamp))) continue;
-      if (track.missing || observationGap(track.time, track.timestamp, time, vehicle.timestamp)) {
-        gaps.push({ id: vehicle.id, start: track.time, end: time });
-        track.segment = null;
-      }
-      if (!track.segment) {
-        track.segment = { id: vehicle.id, points: [] };
-        segments.push(track.segment);
-      }
-      track.segment.points.push({ time, latitude: vehicle.latitude, longitude: vehicle.longitude });
-      track.time = time;
-      track.timestamp = vehicle.timestamp == null ? null : Number(vehicle.timestamp);
-      track.missing = false;
-      if (time >= incident.startedAt) playbackStart ??= time;
+      const observedAt = fixTime(vehicle, time);
+      if (!track.fixes.has(observedAt) && time >= incident.startedAt) playbackStart ??= time;
+      track.fixes.set(observedAt, { time: observedAt, latitude: vehicle.latitude, longitude: vehicle.longitude });
     }
     for (const track of tracks.values()) {
-      if (track.time != null && track.presentAt !== time) track.missing = true;
+      if (track.presentAt !== time) track.breaks.push(time);
+      else if (time - previousReceipt > OBSERVATION_FRESH_MS) track.breaks.push(previousReceipt + 1);
     }
+    previousReceipt = time;
   }
-  for (const [id, track] of tracks) {
-    if (track.missing || through - track.time > OBSERVATION_FRESH_MS) {
-      gaps.push({ id, start: track.time, end: through });
+
+  // A delayed fix belongs between its neighbours, not at the end of the
+  // trail. Keep missing polls as breaks even when adjacent fixes are close.
+  for (const [id, { fixes, breaks }] of tracks) {
+    let segment;
+    let previous;
+    let nextBreak = 0;
+    for (const point of [...fixes.values()].sort((a, b) => a.time - b.time)) {
+      if (previous != null && (point.time - previous > OBSERVATION_FRESH_MS || breaks[nextBreak] <= point.time)) {
+        gaps.push({ id, start: previous, end: point.time });
+        segment = null;
+      }
+      while (breaks[nextBreak] <= point.time) nextBreak++;
+      if (!segment) {
+        segment = { id, points: [] };
+        segments.push(segment);
+      }
+      segment.points.push(point);
+      previous = point.time;
+    }
+    if (previous != null && (nextBreak < breaks.length || through - previous > OBSERVATION_FRESH_MS)) {
+      gaps.push({ id, start: previous, end: through });
     }
   }
   return { segments, gaps, playbackStart, startedAt: incident.startedAt };

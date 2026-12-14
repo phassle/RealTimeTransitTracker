@@ -33,8 +33,10 @@ unavailable), `unknown`, and one entry per affected Vehicle in `positions`.
 Each entry has `vehicleId`, `status` (`inside`, `outside`, `unclassified`,
 `stale`, `missing`) and, where available, the original `vehicle`, `receivedAt`
 and `observedAt` in milliseconds. Receipt controls availability, not the reported
-fix time. The two-minute freshness limit applies at the selected time to the
-reported fix, falling back to receipt if no timestamp was supplied. Missing and
+fix time. Among available fixes, the newest observation wins, not the last
+packet. Fixes dated after receipt are discarded. The two-minute freshness limit
+applies at the selected time to the reported fix, falling back to receipt if
+no timestamp was supplied. Missing and
 stale positions are unknown; fresh positions without a boundary are unclassified.
 Polygon edges, including hole edges, count as inside.
 
@@ -42,7 +44,9 @@ Polygon edges, including hole edges, count as inside.
 
 Select a geographic Incident to read the facts or ask e.g. “Vad händer vid
 Slussen?”, “När började händelsen?”, “Vilka fordon berörs?” or “Vad är
-orsaken?”. The place must match the selected Investigation area. It is not
+orsaken?”. The place must match the selected Investigation area. The Slussen
+demo has a named setting; `?place=slussen` only sets the Live camera. Without
+independent place evidence the name is unknown. A selected area is not
 proof that the Incident occurred inside it. Change time with the Replay slider,
 not the prompt. Numbered references open each Vehicle's first detection and
 latest available position (including stale or missing status).

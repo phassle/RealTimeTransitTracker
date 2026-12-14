@@ -31,6 +31,11 @@ async function loadTripMapping() {
   }
 }
 
+// protobufjs exposes absent uint64 fields as inherited Long.ZERO values.
+function timestampSeconds(message) {
+  return Object.hasOwn(message, 'timestamp') && message.timestamp != null ? Number(message.timestamp) : null;
+}
+
 function buildVehicleUrl(slug, apiKey) {
   return `${TRAFIKLAB_FEED_BASE}/${encodeURIComponent(slug)}/VehiclePositionsSweden.pb?key=${apiKey}`;
 }
@@ -53,8 +58,7 @@ async function fetchSingleOperator(slug, tripMapping, apiKey) {
   const arrayBuffer = await response.arrayBuffer();
   const buffer = new Uint8Array(arrayBuffer);
   const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(buffer);
-  const timestamp = feed.header.timestamp;
-  const dataTimestamp = timestamp != null ? Number(timestamp) : null;
+  const dataTimestamp = timestampSeconds(feed.header);
 
   const vehicles = [];
   for (const entity of feed.entity) {
@@ -85,7 +89,7 @@ async function fetchSingleOperator(slug, tripMapping, apiKey) {
       longitude: v.position.longitude,
       bearing: v.position.bearing || 0,
       speed: v.position.speed || 0,
-      timestamp: v.timestamp || timestamp,
+      timestamp: timestampSeconds(v) ?? dataTimestamp,
       tripId,
       direction: v.trip?.directionId
     };

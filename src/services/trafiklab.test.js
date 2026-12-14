@@ -18,7 +18,7 @@ const FIXTURE_ENTITY = {
     vehicle: { id: 'bus-1', label: '542' },
     trip: { routeId: 'route-sl-1', tripId: 'trip-sl-1', directionId: 0 },
     position: { latitude: 59.3293, longitude: 18.0686, bearing: 90, speed: 10 },
-    timestamp: 1686000000,
+    timestamp: { low: 1685999998, high: 0, unsigned: true, toString: () => '1685999998' },
   },
 };
 
@@ -51,6 +51,17 @@ describe('trafiklab — vehicle-feed module', () => {
   });
 
   describe('entity → Vehicle mapping', () => {
+    it('uses header seconds when protobuf supplies only its inherited zero timestamp', async () => {
+      const vehicle = Object.assign(Object.create({ timestamp: { toString: () => '0' } }), FIXTURE_ENTITY.vehicle);
+      delete vehicle.timestamp;
+      GtfsRealtimeBindings.transit_realtime.FeedMessage.decode.mockReturnValue({
+        ...FIXTURE_FEED, entity: [{ ...FIXTURE_ENTITY, vehicle }],
+      });
+      fetch.mockResolvedValueOnce(makeOkFeedResponse());
+      const [v] = await fetchVehiclePositions(['sl'], { apiKey: 'test-key', getTripMapping: async () => TRIP_MAPPING });
+      expect(v.timestamp).toBe(1686000000);
+    });
+
     it('maps a fixture GTFS entity to a Vehicle with all required fields', async () => {
       fetch.mockResolvedValueOnce(makeOkFeedResponse());
       const getTripMapping = vi.fn().mockResolvedValue(TRIP_MAPPING);
@@ -65,7 +76,7 @@ describe('trafiklab — vehicle-feed module', () => {
       expect(v.longitude).toBeCloseTo(18.0686);
       expect(v.bearing).toBe(90);
       expect(v.speed).toBe(10);
-      expect(typeof v.timestamp).toBe('number');
+      expect(v.timestamp).toBe(1685999998);
       expect(v.direction).toBe(0);
     });
 

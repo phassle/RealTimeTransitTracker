@@ -7,6 +7,7 @@ import {
 import { coarseDelayLabel, confidenceLabel } from '../services/etaProjection';
 import { OPERATOR_MAP } from '../config/operators';
 import { InvestigationEvidence } from './InvestigationEvidence';
+import { usePhrasingModel } from '../hooks/usePhrasingModel';
 import './IncidentDetail.css';
 
 // Incident detail — the right-hand panel of the Command Center. Two parts, both
@@ -73,6 +74,7 @@ function WebcamItem({ camera, onVerify }) {
 
 export function IncidentDetail({ incident = null, replay, webcams = [], onVerify = null }) {
   const [highlightedKey, setHighlightedKey] = useState(null);
+  const ai = usePhrasingModel();
 
   if (!incident) {
     return (
@@ -136,7 +138,7 @@ export function IncidentDetail({ incident = null, replay, webcams = [], onVerify
         </header>
       )}
       {investigation && (
-        <InvestigationEvidence key={incident.id} incident={incident} replay={replay} />
+        <InvestigationEvidence key={incident.id} incident={incident} replay={replay} ai={ai} />
       )}
       <section className="incident-detail__why" aria-label="Why flagged?">
         <h3 className="incident-detail__heading">Why flagged?</h3>

@@ -8,7 +8,9 @@ client-side height estimation or new runtime data provider is required.
   [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
   raster basemap (XYZ, EPSG:3857). Follow the
   [standard tile policy](https://operations.osmfoundation.org/policies/tiles/);
-  no bulk download. Keep attribution visible in both modes.
+  no bulk download. Dark mode uses [CARTO](https://carto.com/attributions)
+  Dark Matter per [ADR 0002](adr/0002-dark-mode-tile-provider.md). Keep
+  attribution visible in both modes.
 - **Blocks**: SBK 3D-Byggnader (LOD1) generaliserade © Stockholms stad,
   Stadsbyggnadskontoret, bearbetad (2022 laserdata).
   [ISO metadata and lineage](https://dataportalen.stockholm.se/dataportalen/srv/api/records/88d3b57c-a914-4922-97a6-a9a76b1e0175/formatters/xml)

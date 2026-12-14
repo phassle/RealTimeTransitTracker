@@ -26,9 +26,8 @@ const SLUSSEN_AREA = { name: 'Slussen', geometry: null };
 // `cameras` is injectable so tests can supply a fixed webcam list without the
 // fetch; in the app it falls back to the curated/live webcam sources.
 export function CommandCenter({ vehicles = EMPTY, feeds = EMPTY, now, demoRecording, onExitDemo, investigationArea, ...props }) {
-  const live = useIncidents(vehicles, {
-    now, feeds, investigationArea: investigationArea ?? (props.place === 'slussen' ? SLUSSEN_AREA : null),
-  });
+  // A place link initializes the camera, not the identity of a Live Incident.
+  const live = useIncidents(vehicles, { now, feeds, investigationArea });
   if (demoRecording !== undefined) {
     return <DemoSession input={demoRecording} onExit={onExitDemo} investigationArea={investigationArea} {...props} />;
   }
@@ -69,7 +68,7 @@ function DemoSession({ input, onExit, investigationArea = SLUSSEN_AREA, ...props
   return <Workspace {...props} cameras={EMPTY} session={demo} />;
 }
 
-function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent = Map, cameras: camerasProp }) {
+function Workspace({ session, place, theme = 'light', onBoundsChange, onBackToMap, MapComponent = Map, cameras: camerasProp }) {
   const [sheet, setSheet] = useState('inbox');
   const detailButton = useRef(null);
   function showDetail() {
@@ -243,7 +242,7 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
           vehicles={displayedVehicles}
           center={center}
           zoom={zoom}
-          theme="light"
+          theme={theme}
           onBoundsChange={onBoundsChange}
           highlightedVehicleIds={highlightedVehicleIds}
           predictedVehicleIds={predictedVehicleIds}

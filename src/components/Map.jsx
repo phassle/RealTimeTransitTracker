@@ -327,7 +327,7 @@ export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], 
       <div ref={mapRef} inert={tilt !== null}
         style={{ width: '100%', height: '100%', position: 'relative' }} />
       {tilt !== null && (
-        <SlussenView leaflet={mapInstanceRef} tilt={tilt} center={center} zoom={zoom}
+        <SlussenView key={theme} theme={theme} leaflet={mapInstanceRef} tilt={tilt} center={center} zoom={zoom}
           onUnavailable={onTiltUnavailable} onBoundsChange={onBoundsChange}
           vehicles={vehicles} highlighted={highlightedVehicleIds} predicted={predictedVehicleIds}
           trails={observedTrails} area={investigationGeometry} />
