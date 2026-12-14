@@ -2,6 +2,7 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  height: 100dvh;
 }
 
 .command-workspace .privacy-notice,
@@ -154,18 +155,64 @@
   box-shadow: none;
 }
 
-@media (max-width: 700px) {
-  .command-center {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr) 30% auto;
+.command-center__switcher { display: none; }
+
+@media (max-width: 700px), (max-height: 500px) {
+  .command-workspace .privacy-notice__body {
+    flex-direction: row;
+    align-items: center;
   }
+  .command-workspace .privacy-notice__text { max-height: 18dvh; overflow: auto; }
+  .command-workspace .privacy-notice__dismiss { min-height: 44px; }
+  .command-center {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 0.9fr) auto;
+  }
+  .command-center[data-sheet=""] {
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  .command-center__switcher {
+    display: flex;
+    flex: none;
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    z-index: 1;
+  }
+  .command-center__switcher button {
+    flex: 1;
+    background: transparent;
+    border: none;
+    border-bottom: 3px solid transparent;
+    color: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .command-center__switcher button[aria-expanded="true"] { border-color: var(--accent); }
+  .command-center__switcher button::after { content: ' ▴'; }
+  .command-center__switcher button[aria-expanded="true"]::after { content: ' ▾'; }
+  .command-center footer { max-height: 40dvh; overflow: auto; }
+  .command-center button, .command-center summary { min-height: 44px; }
+  .command-center .investigation a { min-width: 44px; line-height: 44px; text-align: center; }
+  .command-center:not([data-sheet="inbox"]) :is(.command-center__inbox, .command-center__tools),
+  .command-center:not([data-sheet="detail"]) .command-center__detail,
+  .command-center__title { display: none; }
   .command-center__map { grid-row: 2; }
-  .command-center__header { padding: 10px; gap: 6px; font-size: 16px; }
+  .command-center__header { padding: 2px 8px; gap: 6px; font-size: 16px; }
   .command-center__header span, .command-center__header strong::before { display: none; }
   .command-center__header time { font-size: 13px; }
-  .command-center__title { padding: 6px 12px; font-size: 16px; }
-  .command-center__inbox, .command-center__detail { flex: none; }
+  .command-center__inbox { flex: none; }
+  .command-center__detail { flex: 1; overflow-wrap: anywhere; }
   .command-center__tools { max-height: none; }
+  .command-center__demo-overlay { width: max-content; max-width: 66%; text-align: center; }
+}
+
+@media (max-height: 500px) and (min-width: 540px) {
+  .command-center:not([data-sheet=""]) {
+    grid-template-columns: 46% minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .command-center:not([data-sheet=""]) .command-center__map { grid-column: 2; }
 }
 
 /* Demo control — clearly marked, creates Injected Incidents (PRD #84 story 26). */

@@ -38,6 +38,45 @@ function makeFakeMap() {
 }
 
 describe('CommandCenter', () => {
+  it('exposes missing intervals without hovering and announces the scrubbed clock time', () => {
+    const { FakeMap } = makeFakeMap();
+    render(<CommandCenter demoRecording={slussenRecording} MapComponent={FakeMap} />);
+    fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles/ }));
+    const intervals = screen.getByText(/▧ Missing observations/);
+    fireEvent.click(intervals);
+    expect(intervals.closest('details').open).toBe(true);
+    expect(screen.getByText('demo:1 · 14:18:00–14:21:00')).toBeDefined();
+    const slider = screen.getByRole('slider');
+    fireEvent.change(slider, { target: { value: Date.parse('2026-06-15T14:19:00+02:00') } });
+    expect(slider.getAttribute('aria-valuetext')).toBe('14:19:00');
+    expect(within(screen.getByLabelText('Replay timeline')).getByRole('status').textContent).toContain('Missing observations');
+  });
+
+  it('keeps the selected time, trails and answer while switching or collapsing the Incident sheet', () => {
+    const { FakeMap, props } = makeFakeMap();
+    render(<CommandCenter demoRecording={slussenRecording} MapComponent={FakeMap} />);
+    const inbox = screen.getByRole('button', { name: /Inbox/ });
+    expect(inbox.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles/ }));
+    const detail = screen.getByRole('button', { name: 'Incident detail' });
+    expect(detail.getAttribute('aria-expanded')).toBe('true');
+    const time = Date.parse('2026-06-15T14:27:00+02:00');
+    fireEvent.change(screen.getByRole('slider'), { target: { value: time } });
+    fireEvent.change(screen.getByLabelText('Fråga om händelsen'), { target: { value: 'Vilka fordon berörs?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Fråga' }));
+    fireEvent.click(detail);
+    expect(detail.getAttribute('aria-expanded')).toBe('false');
+    expect(inbox.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('slider').value).toBe(String(time));
+    expect([...new Set(props.last.observedTrails.map(t => t.id))]).toEqual(['demo:1', 'demo:2']);
+    fireEvent.click(inbox);
+    expect(inbox.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(detail);
+    expect(screen.getByLabelText('Svar').textContent).toMatch(/Berörda fordon: 2.*14:27:00.*Områdesgräns saknas/);
+    fireEvent.click(screen.getByRole('link', { name: 'Visa observation för demo:2' }));
+    expect(document.activeElement.textContent).toMatch(/demo:2.*14:27:00/);
+  });
+
   it('keeps Replay answers fixed through an outage and reports stale evidence on return to Live', () => {
     const { FakeMap } = makeFakeMap();
     const at = minute => new Date(2026, 6, 1, 14, minute).getTime();

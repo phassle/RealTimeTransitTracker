@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Map } from './Map';
 import { IncidentInbox } from './IncidentInbox';
 import { IncidentDetail } from './IncidentDetail';
@@ -70,6 +70,13 @@ function DemoSession({ input, onExit, investigationArea = SLUSSEN_AREA, ...props
 }
 
 function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent = Map, cameras: camerasProp }) {
+  const [sheet, setSheet] = useState('inbox');
+  const detailButton = useRef(null);
+  function showDetail() {
+    setSheet('detail');
+    detailButton.current.focus({ preventScroll: true });
+  }
+
   const {
     incidents,
     feedStatuses,
@@ -145,7 +152,7 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
 
   const referenceTime = replay.viewedTime ?? replay.sessionEnd;
   return (
-    <div className="command-center">
+    <div className="command-center" data-sheet={sheet}>
       <header className="command-center__header">
         <strong>Transit</strong><span> / Command Center</span>
         {onBackToMap && <button type="button" onClick={onBackToMap}>Back to map</button>}
@@ -159,7 +166,18 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
         )}
       </header>
       <div className="command-center__rail">
-        <aside className="command-center__inbox" aria-label="Incident inbox">
+        <div className="command-center__switcher">
+          <button type="button" aria-expanded={sheet === 'inbox'}
+            aria-controls={replay.isDemo ? 'incident-inbox' : 'incident-inbox incident-tools'}
+            onClick={() => setSheet(sheet === 'inbox' ? '' : 'inbox')}>
+            Inbox · {incidents.length}
+          </button>
+          <button type="button" ref={detailButton} aria-expanded={sheet === 'detail'} aria-controls="incident-detail"
+            onClick={() => setSheet(sheet === 'detail' ? '' : 'detail')}>
+            {scenarioActive ? 'Scenario' : 'Incident detail'}
+          </button>
+        </div>
+        <aside id="incident-inbox" className="command-center__inbox" aria-label="Incident inbox">
           <h2 className="command-center__title"><span>{replay.isDemo ? 'Demo incidents' : 'Incidents'}</span> <span>{incidents.length}</span></h2>
           <IncidentInbox
             incidents={incidents}
@@ -167,17 +185,18 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
             onSelect={(id) => {
               if (scenarioActive) scenario.exit();
               selectIncident(id);
+              showDetail();
             }}
           />
         </aside>
-        <aside className="command-center__detail" aria-label="Incident detail">
+        <aside id="incident-detail" className="command-center__detail" aria-label="Incident detail">
           {scenarioActive ? (
             <ScenarioPanel scenario={scenario.active} impact={scenario.impact} />
           ) : (
             <IncidentDetail incident={selectedIncident} replay={replay} webcams={live ? nearby : null} onVerify={verifyWebcam} />
           )}
         </aside>
-        {!replay.isDemo && <details className="command-center__tools">
+        {!replay.isDemo && <details id="incident-tools" className="command-center__tools">
           <summary>Feeds &amp; tools</summary>
           <FeedStatus statuses={feedStatuses} />
           <RecordingControls recording={recording} />
@@ -186,7 +205,10 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
               <button type="button" className="command-center__inject" onClick={injectIncident}>
                 ⚠ Inject demo incident
               </button>
-              <button type="button" className="command-center__scenario" onClick={scenario.loadPreset}>
+              <button type="button" className="command-center__scenario" onClick={() => {
+                scenario.loadPreset();
+                showDetail();
+              }}>
                 ◆ Close Slussen (what-if)
               </button>
             </>
