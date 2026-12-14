@@ -6,6 +6,7 @@ import {
 } from '../services/incidentEvidence';
 import { coarseDelayLabel, confidenceLabel } from '../services/etaProjection';
 import { OPERATOR_MAP } from '../config/operators';
+import { InvestigationEvidence } from './InvestigationEvidence';
 import './IncidentDetail.css';
 
 // Incident detail — the right-hand panel of the Command Center. Two parts, both
@@ -70,7 +71,7 @@ function WebcamItem({ camera, onVerify }) {
   );
 }
 
-export function IncidentDetail({ incident = null, webcams = [], onVerify = null }) {
+export function IncidentDetail({ incident = null, replay, webcams = [], onVerify = null }) {
   const [highlightedKey, setHighlightedKey] = useState(null);
 
   if (!incident) {
@@ -135,17 +136,7 @@ export function IncidentDetail({ incident = null, webcams = [], onVerify = null 
         </header>
       )}
       {investigation && (
-        <section lang="sv" aria-label="Undersökningsområde">
-          {investigation.areaName && <h3 className="incident-detail__heading">{investigation.areaName}</h3>}
-          <strong>
-            {investigation.inside != null && `${investigation.inside} inom området, `}
-            {investigation.total} i händelsen
-          </strong>
-          {investigation.inside == null && <div>Områdesgräns saknas</div>}
-          {investigation.unknown > 0 && (
-            <div>{investigation.unknown === 1 ? '1 okänd position' : `${investigation.unknown} okända positioner`}</div>
-          )}
-        </section>
+        <InvestigationEvidence key={incident.id} incident={incident} replay={replay} />
       )}
       <section className="incident-detail__why" aria-label="Why flagged?">
         <h3 className="incident-detail__heading">Why flagged?</h3>

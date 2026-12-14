@@ -192,7 +192,7 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
           {scenarioActive ? (
             <ScenarioPanel scenario={scenario.active} impact={scenario.impact} />
           ) : (
-            <IncidentDetail incident={selectedIncident} webcams={live ? nearby : null} onVerify={verifyWebcam} />
+            <IncidentDetail incident={selectedIncident} replay={replay} webcams={live ? nearby : null} onVerify={verifyWebcam} />
           )}
         </aside>
         {!replay.isDemo && <details className="command-center__tools">
