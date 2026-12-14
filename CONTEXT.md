@@ -97,6 +97,14 @@ Every Incident has a **subject**: either a geographic area or an operator. A fee
 
 An Incident whose data source has gone blind (its operator's feed is out) becomes **stale**: it is frozen and flagged, not auto-resolved. Absence of data is never evidence that a situation resolved.
 
+### Investigation area
+
+A named place with a verified geographic boundary, such as the Slussen interchange, distinct from the footprint of an **Incident**. A **Vehicle** counts as inside when its latest fresh observation at the selected time lies within or on the boundary; unknown positions do not establish presence or absence.
+
+### Observed trail
+
+The time-ordered positions observed for a **Vehicle** up to the selected time, with breaks where observations are missing. An observed trail is neither a scheduled route nor a **Projection**.
+
 ### Feed outage
 
 An Incident whose subject is an operator, fed by any of three Anomaly signals: repeated fetch failures, a feed that responds but whose data timestamps have stopped advancing, or a sudden collapse in vehicle count. A technically "up" feed with dead or decimated data is still an outage.
@@ -111,7 +119,7 @@ A location where vehicles standing still is normal — terminals, depots, layove
 
 ### Replay
 
-Playing back the session's own observation history — from tab open, capped at a rolling window — to show how a situation developed. Replay never claims history from before the session started.
+Playing back available observations from the current tab's rolling window or a separate **Recording** to show how a situation developed. The playhead is the reference time for evidence and answers; gaps are unknown, not evidence of stationary vehicles.
 
 ### Recording
 
