@@ -1,6 +1,6 @@
 import { Map, NavigationControl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { LIGHT_TILES } from '../config/endpoints';
+import { tileLayerConfig } from './tileLayerConfig';
 
 function observations({ vehicles, highlighted, predicted, trails, area }) {
   const features = [];
@@ -67,6 +67,8 @@ const layers = [
 ];
 
 export function createScene(container, center, zoom, blocks, latest, fail, ready) {
+  const { theme } = latest.current;
+  const tileUrl = tileLayerConfig(theme).url.replace('{s}.', theme === 'dark' ? 'a.' : '').replace('{r}', '');
   // Leaflet's 256px world at z corresponds to MapLibre's 512px world at z-1.
   const map = new Map({
     container, center, zoom: zoom - 1, maxZoom: 18, pitch: latest.current.tilt,
@@ -74,7 +76,7 @@ export function createScene(container, center, zoom, blocks, latest, fail, ready
     style: {
       version: 8, transition: { duration: 0, delay: 0 },
       sources: {
-        osm: { type: 'raster', tiles: [LIGHT_TILES.urlTemplate.replace('{s}.', '')], tileSize: 256, maxzoom: 19 },
+        osm: { type: 'raster', tiles: [tileUrl], tileSize: 256, maxzoom: 19 },
         blocks: { type: 'geojson', data: blocks, tolerance: 0 },
         evidence: { type: 'geojson', data: observations(latest.current.evidence), tolerance: 0 },
       },

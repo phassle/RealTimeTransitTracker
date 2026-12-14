@@ -11,6 +11,15 @@ import {
 const v = (id) => ({ id, latitude: 59.3, longitude: 18.0, tripId: 'T' });
 
 describe('observationBuffer', () => {
+  it('restores numeric GTFS seconds from legacy protobuf Long recordings', () => {
+    const buffer = createObservationBuffer();
+    buffer.append({ time: 2200000000000, vehicles: [
+      { ...v('a'), timestamp: { low: -2094967296, high: 0, unsigned: true } },
+    ] });
+    buffer.importRecording(JSON.stringify(buffer.exportRecording()));
+    expect(buffer.at(2200000000000)[0].timestamp).toBe(2200000000);
+  });
+
   it('retains appended snapshots in chronological order', () => {
     const buf = createObservationBuffer();
     buf.append({ time: 1000, vehicles: [v('a')] });

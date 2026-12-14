@@ -22,6 +22,8 @@ At `/?place=slussen`, `/?demo=slussen` or after selecting an Incident in
 the extract, choose **3D**, adjust **Tilt** (0–60°), pan or zoom, then
 choose **2D** to return. The same investigation stays selected. Buildings are
 generalised municipal blocks from 2022 laser data, not current construction.
+Geometry loads on first tilt and is reused in memory. Both views follow the
+map theme (OpenStreetMap in light mode, CARTO Dark Matter in dark mode).
 Mobile and unsupported browsers keep the Leaflet investigation.
 [Coverage, sources, rights and offline extraction](docs/slussen-3d.md).
 
@@ -64,7 +66,8 @@ render; all values come from the same selected-time facts as the standard answer
 Unknown causes and unsupported questions bypass inference. The **Lokal AI**
 label marks model-assisted answers. No GPU, account or cloud fallback is needed.
 
-The download requires Fetch and explicit opt-in. The service worker skips the
+The download requires Fetch and explicit opt-in. Changing Incidents reuses
+the model in memory but clears the question. The service worker skips the
 model, the request bypasses HTTP caching, and neither the model choice nor
 investigation questions or observations are persisted by this feature. Only
 the static model is requested; inference is synchronous in this tab. No change

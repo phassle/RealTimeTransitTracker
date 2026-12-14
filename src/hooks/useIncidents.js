@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createIncidentHistory, recordingHistory } from '../services/incidentHistory';
 import { observedTrails } from '../services/observedTrails';
-import { OBSERVATION_FRESH_MS } from '../services/observationContinuity';
+import { OBSERVATION_FRESH_MS, latestObservations } from '../services/observationContinuity';
 import { predictImpact } from '../services/etaProjection';
 import { investigatePositions } from '../services/investigationArea';
 import { computeScenarioImpact, buildPresetScenario } from '../services/scenarioImpact';
@@ -78,7 +78,6 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [], inv
     [source, isReplaying, replayTime, sessionRange?.start]);
   const incidents = isReplaying ? past?.incidents ?? [] : liveIncidents;
   const missingPoll = past != null && replayTime - past.time > OBSERVATION_FRESH_MS;
-  const displayedVehicles = isReplaying ? (missingPoll ? [] : past?.vehicles ?? []) : vehicles;
   const feedStatuses = operatorFeedStatuses(isReplaying ? past?.feeds ?? [] : feeds, OPERATORS);
 
   const replay = useMemo(() => ({
@@ -116,6 +115,14 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [], inv
   }), [source, imported, isReplaying, replayTime, sessionRange, past, playback, playing, missingPoll]);
 
   const referenceTime = replayTime ?? sessionRange?.end;
+  const displayedVehicles = useMemo(() => {
+    if (missingPoll || referenceTime == null) return [];
+    const snapshots = source.buffer.snapshots();
+    const current = isReplaying ? past : snapshots.at(-1);
+    const ids = current?.vehicles.map(v => v.id) ?? [];
+    const latest = latestObservations(ids, snapshots, referenceTime);
+    return Array.from(latest.values(), observation => observation?.vehicle).filter(Boolean);
+  }, [source, isReplaying, past, missingPoll, referenceTime, sessionRange]);
   const selectedIncident = useMemo(() => {
     const base = incidents.find((i) => i.id === selectedIncidentId) ?? null;
     if (!base) return null;
