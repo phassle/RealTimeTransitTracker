@@ -27,6 +27,97 @@ function makeFakeMap() {
 }
 
 describe('CommandCenter', () => {
+  it('scrubs the whole Incident to 14:27, excluding later arrivals and resolution until Live', () => {
+    const { FakeMap, props } = makeFakeMap();
+    const at = (minute) => new Date(2026, 6, 1, 14, minute).getTime();
+    let time = at(21);
+    const poll = (vehicles) => <CommandCenter vehicles={vehicles} now={() => time} MapComponent={FakeMap} cameras={[]} />;
+    const { rerender } = render(poll(stuck()));
+    const both = () => [...stuck(), { ...stuck()[0], id: 'sl:bus-2', line: '7' }];
+    time = at(22) + 500;
+    rerender(poll(both()));
+    time = at(26);
+    rerender(poll(both()));
+    time = at(27) + 500;
+    const late = { ...stuck()[0], id: 'sl:late', timestamp: at(25) / 1000 };
+    rerender(poll([...both(), late]));
+    time = at(32) + 500;
+    rerender(poll(movingAt(19)));
+    fireEvent.click(screen.getByRole('button', { name: /Line 4, 7/ }));
+    expect(screen.getByText('Resolved')).toBeDefined();
+
+    const scrub = (value) => fireEvent.change(screen.getByRole('slider'), { target: { value } });
+    scrub(at(28));
+    expect(props.last.vehicles).toContainEqual(late);
+    expect(screen.getByLabelText('Incident timeline').textContent).toContain('sl:bus-2');
+    scrub(at(27));
+    expect(props.last.highlightedVehicleIds).toEqual(['sl:bus-1']);
+    expect(props.last.vehicles).toEqual(both());
+    expect(screen.queryByText('Resolved')).toBeNull();
+    expect(screen.getByText('1 vehicle')).toBeDefined();
+    expect(screen.getByLabelText('Incident timeline').textContent).not.toContain('sl:bus-2');
+
+    time = at(33);
+    rerender(poll(movingAt(20)));
+    expect(screen.getByRole('slider').value).toBe(String(at(27)));
+    expect(props.last.highlightedVehicleIds).toEqual(['sl:bus-1']);
+    expect(screen.getByText(/newer live updates/i)).toBeDefined();
+    scrub(at(24));
+    expect(screen.getByText('No incidents')).toBeDefined();
+    expect(props.last.highlightedVehicleIds).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /return to live/i }));
+    expect(props.last.vehicles).toEqual(movingAt(20));
+    expect(props.last.highlightedVehicleIds).toEqual(['sl:bus-1', 'sl:bus-2']);
+    expect(screen.getByText('Resolved')).toBeDefined();
+  });
+
+  it('labels an expired playhead without substituting a newer poll', () => {
+    const { FakeMap, props } = makeFakeMap();
+    let time = 0;
+    const poll = (lng) => <CommandCenter vehicles={movingAt(lng)} now={() => time} MapComponent={FakeMap} cameras={[]} />;
+    const { rerender } = render(poll(18));
+    time = MIN;
+    rerender(poll(19));
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 0 } });
+    time = 31 * MIN;
+    rerender(poll(20));
+    expect(screen.getByText(/history unavailable/i)).toBeDefined();
+    expect(props.last.vehicles).toEqual([]);
+    expect(screen.getByRole('slider').value).toBe('0');
+    fireEvent.click(screen.getByRole('button', { name: /return to live/i }));
+    expect(props.last.vehicles).toEqual(movingAt(20));
+  });
+
+  it('replays a Recording through its own Incident lifecycle while Live keeps polling', async () => {
+    const { FakeMap, props } = makeFakeMap();
+    let time = 20 * MIN;
+    const poll = (lng) => <CommandCenter vehicles={movingAt(lng)} now={() => time} MapComponent={FakeMap} cameras={[]} />;
+    const { rerender } = render(poll(20));
+    const file = {
+      text: async () => JSON.stringify({
+        format: 'rtt-recording', version: 1,
+        snapshots: [
+          { time: 0, vehicles: stuck() },
+          { time: 6 * MIN, vehicles: stuck() },
+          { time: 12 * MIN, vehicles: movingAt(19) },
+        ],
+      }),
+    };
+    fireEvent.change(screen.getByLabelText(/import recording/i), { target: { files: [file] } });
+    await screen.findByText('Resolved');
+    expect(props.last.vehicles).toEqual(movingAt(19));
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 6 * MIN } });
+    expect(screen.queryByText('Resolved')).toBeNull();
+    expect(screen.getByText('1 vehicle')).toBeDefined();
+    time = 45 * MIN;
+    rerender(poll(21));
+    expect(props.last.vehicles).toEqual(stuck());
+    expect(screen.queryByText(/newer live updates/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /return to live/i }));
+    expect(props.last.vehicles).toEqual(movingAt(21));
+    expect(screen.getByText('No incidents')).toBeDefined();
+  });
+
   it('renders the inbox and the map side by side', () => {
     const { FakeMap } = makeFakeMap();
     render(<CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={() => 0} />);
@@ -90,6 +181,14 @@ describe('CommandCenter', () => {
       expect(props.last.predictedVehicleIds).toContain('sl:bus-2');
       expect(props.last.predictedVehicleIds).not.toContain('sl:bus-1');
       expect(props.last.highlightedVehicleIds).toContain('sl:bus-1');
+
+      t = 7 * MIN;
+      rerender(<CommandCenter vehicles={stalledPlusDownstream(18.0686, 2)} MapComponent={FakeMap} now={now} />);
+      expect(screen.getByLabelText('Expected impact')).toBeDefined();
+      fireEvent.change(screen.getByRole('slider'), { target: { value: 6 * MIN } });
+      expect(props.last.predictedVehicleIds).toEqual([]);
+      expect(screen.queryByLabelText('Expected impact')).toBeNull();
+      expect(props.last.highlightedVehicleIds).toEqual(['sl:bus-1']);
     });
 
     it('shows no downstream accent when the projection retracts between polls', () => {
@@ -177,6 +276,15 @@ describe('CommandCenter', () => {
     const statusPanel = screen.getByLabelText('Feed status');
     expect(within(statusPanel).getByText('SL')).toBeDefined();
     expect(within(statusPanel).getAllByText(/not watched/i).length).toBeGreaterThan(0);
+
+    t = 9 * MIN;
+    rerender(<CommandCenter vehicles={[]} feeds={okFeeds()} MapComponent={FakeMap} now={now} />);
+    expect(within(statusPanel).queryByText('Feed issue')).toBeNull();
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 3 * MIN } });
+    expect(within(statusPanel).getByText('Feed issue')).toBeDefined();
+    expect(screen.queryByText('Resolved')).toBeNull();
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 2 * MIN } });
+    expect(screen.queryByText(/Feed outage · SL/)).toBeNull();
   });
 
   it('lists nearby webcams for the selected Incident and records a Verification on its timeline', () => {
@@ -211,6 +319,14 @@ describe('CommandCenter', () => {
 
     const timeline = screen.getByLabelText('Incident timeline');
     expect(within(timeline).getByText(/Verified via E4 Norrtull/)).toBeDefined();
+
+    t = 8 * MIN;
+    rerender(<CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={now} cameras={cameras} />);
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 6 * MIN } });
+    expect(screen.getByLabelText('Incident timeline').textContent).not.toContain('Verified via');
+    expect(screen.queryByRole('button', { name: /mark as verification/i })).toBeNull();
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 7 * MIN } });
+    expect(screen.getByLabelText('Incident timeline').textContent).toContain('Verified via E4 Norrtull');
   });
 
   describe('injected (demo) incidents', () => {

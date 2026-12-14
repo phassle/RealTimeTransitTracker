@@ -34,11 +34,14 @@ vehicles + per-operator fetch outcomes (each poll)
     → services/anomalyRules.js       stationary-on-active-trip + learnDwellSpots (suppress habitual stops)
       → services/feedOutageRules.js  fetch-fail / frozen-timestamps / vehicle-count-collapse → operator-subject Anomalies
         → services/incidentClustering.js  Anomalies → Incidents (time+space / operator); lifecycle, stale-freeze, cross-rule merge, demo marker
-          → hooks/useIncidents.js    owns the pipeline + replay/inject/recording/verify; injectedIncident.js seeds demo via same seam
+          → services/incidentHistory.js  poll-time Incident metadata + timeline prefix for Replay
+          → hooks/useIncidents.js    selects Live or Recording + playhead; owns injection and Verification
             → components/CommandCenter.jsx  inbox + map + detail (Why-flagged evidence, timeline, nearby webcams), Replay, FeedStatus
 ```
 
 Anomaly carries structured **evidence** only (rule, threshold, measured value, refs, timestamps) — presenters render text, rules never do. **Injected Incidents** enter through the same `clusterIncidents` seam, demo-labelled on every surface. **nearbyWebcams.js** ranks the curated webcam list by distance (traffic cameras first); webcam embed boundary is ADR 0004. Glossary: CONTEXT.md § Operational picture.
+
+Replay selects the last poll received by the playhead, not the Vehicle's source timestamp or an Incident's backdated start. Live keeps polling; if the window overtakes the playhead, history becomes unavailable until the investigator scrubs again or returns to Live. Recording import rebuilds a separate history in receipt order. Version 1 files contain Vehicle snapshots, not Live feed outcomes or Verifications. Projections are Live-only (ADR 0005).
 
 The highest-value test seam is `incidentClustering.test.js`. Incident **subject** is discriminated: geographic area vs operator (feed outage = operator, no ground geometry). All command-center state is in-memory; Recordings are files on disk, never client storage (ADR 0001/0003).
 
