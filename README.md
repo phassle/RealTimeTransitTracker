@@ -16,6 +16,15 @@ Client-only React app for viewing real-time public-transport vehicles across Swe
 - **Dark/light theme**, **offline banner**, **update prompt**, and **user location**
 - PWA build via Vite PWA
 
+### Slussen walkthrough
+
+Open [the Slussen demo](http://localhost:3000/?demo=slussen) on the Vite server,
+or append `?demo=slussen` to the deployed URL. The Command Center opens a
+fictional, in-memory Recording on real geography. Select the three-bus Incident
+and compare 14:32:30 with 14:27 Stockholm time. Observations are missing between
+14:18 and 14:21. **Return to live** discards the demo and starts Live polling.
+The ordinary map never loads demo observations into its history.
+
 ## Current transport modes
 
 - Metro

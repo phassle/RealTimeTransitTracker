@@ -3,6 +3,12 @@ import { MODE_COLORS, MODE_ICONS } from './modes';
 import { escapeHtml } from './markerCollection';
 
 export function vehiclePopupContent(vehicle, { followed = false } = {}) {
+  if (vehicle.demoRecording) {
+    const time = new Date(vehicle.timestamp * 1000).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm' });
+    return `<strong>Slussen demo recording</strong><br/>
+      Bus ${escapeHtml(vehicle.line)} · ${escapeHtml(vehicle.id)}<br/>
+      Observed: ${time} (Stockholm)`;
+  }
   const speedKmh = ((vehicle.speed ?? 0) * 3.6).toFixed(1);
   // "Updated" only for Vehicles that carry a feed timestamp (transit). Aircraft
   // have none, so the line is omitted rather than showing the 1970 epoch.
@@ -71,7 +77,7 @@ export function createVehicleAdapter({ isHighlighted = () => false, isPredicted 
   function popupSignature(vehicle, followed) {
     return JSON.stringify([
       vehicle.mode, vehicle.line, vehicle.operator, vehicle.type, vehicle.reg,
-      vehicle.altitude, vehicle.speed, vehicle.bearing, vehicle.timestamp, followed,
+      vehicle.altitude, vehicle.speed, vehicle.bearing, vehicle.timestamp, followed, vehicle.demoRecording,
     ]);
   }
 

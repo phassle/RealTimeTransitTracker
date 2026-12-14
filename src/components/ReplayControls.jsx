@@ -7,12 +7,11 @@ import './ReplayControls.css';
 // Bounded to "since tab open, capped at the rolling window" — never implies
 // history it does not have.
 
-function formatTime(t) {
-  return new Date(t).toLocaleTimeString('sv-SE');
-}
-
 export function ReplayControls({ replay, selectedIncident }) {
-  const { isReplaying, viewedTime, sessionStart, sessionEnd } = replay;
+  const { isReplaying, viewedTime, sessionStart, sessionEnd, isDemo } = replay;
+  const formatTime = t => new Date(t).toLocaleTimeString('sv-SE', {
+    timeZone: isDemo ? 'Europe/Stockholm' : undefined,
+  });
 
   // No observations yet → nothing to scrub.
   if (sessionStart == null || sessionEnd == null) return null;
@@ -27,9 +26,10 @@ export function ReplayControls({ replay, selectedIncident }) {
     <div className={`replay-controls${isReplaying ? ' replay-controls--past' : ''}`}>
       {isReplaying && (
         <div className="replay-controls__indicator" role="status">
-          <span className="replay-controls__badge">● Viewing the past</span>
-          {replay.isRecording && <span>Recording</span>}
+          <span className="replay-controls__badge">{isDemo ? '● Demo recording · Stockholm' : '● Viewing the past'}</span>
+          {replay.isRecording && !isDemo && <span>Recording</span>}
           <span className="replay-controls__time">{formatTime(viewedTime)}</span>
+          {replay.missingPoll && <span>Missing observations</span>}
           {replay.historyUnavailable && <span>History unavailable — outside the rolling window</span>}
           {replay.hasNewerUpdates && <span>Newer Live updates available</span>}
         </div>
@@ -51,7 +51,7 @@ export function ReplayControls({ replay, selectedIncident }) {
         min={replay.historyUnavailable ? viewedTime : sessionStart}
         max={sessionEnd}
         value={value}
-        step="any"
+        step={replay.step ?? 'any'}
         aria-label="Scrub the session window"
         onChange={(e) => replay.scrubTo(Number(e.target.value))}
       />

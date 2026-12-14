@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Map } from './components/Map';
 import { CommandCenter } from './components/CommandCenter';
+import { slussenRecording } from './services/slussenRecording';
 import { ControlPanel } from './components/ControlPanel';
 // PROTOTYPE — fancy-interface variants, dev-only. Remove with src/components/prototype/. See NOTES.md.
 import { FancyControlPanel } from './components/prototype/FancyControlPanel';
@@ -35,8 +36,17 @@ function App() {
   const [mapCenter, setMapCenter] = useState([59.3293, 18.0686]);
   const [mapZoom, setMapZoom] = useState(11);
   const [viewportBounds, setViewportBounds] = useState(null);
-  const place = new URLSearchParams(window.location.search).get('place');
-  const [view, setView] = useState(place === 'slussen' ? 'command' : 'map');
+  const params = new URLSearchParams(window.location.search);
+  const place = params.get('place');
+  const [view, setView] = useState(params.get('demo') === 'slussen' ? 'demo' : place === 'slussen' ? 'command' : 'map');
+  const isDemo = view === 'demo';
+  const exitInvestigation = (nextView) => {
+    const url = new URL(window.location.href);
+    if (isDemo) url.searchParams.delete('demo');
+    if (nextView === 'map' && place === 'slussen') url.searchParams.delete('place');
+    window.history.replaceState(window.history.state, '', url);
+    setView(nextView);
+  };
   const [webcamsEnabled, setWebcamsEnabled] = useState(false);
   const [enabledCameraTypes, setEnabledCameraTypes] = useState(
     CAMERA_TYPE_DEFINITIONS.map(t => t.id),
@@ -85,7 +95,7 @@ function App() {
   const visibleOperators = viewportBounds ? getVisibleOperators(viewportBounds) : ['sl'];
 
   const { vehicles: allVehicles, feedOutcomes, error, loading, lastUpdate, refresh, activeOperators, effectiveInterval } =
-    useRealtimeVehicles(visibleOperators, 2000, isOnline);
+    useRealtimeVehicles(visibleOperators, 2000, isOnline && !isDemo);
 
   // Live aircraft overlay (PRD #165). Zoom-gated and viewport-bounded: below
   // AIRCRAFT_MIN_ZOOM the query is null, so the hook issues no request at all and
@@ -181,7 +191,7 @@ function App() {
     </button>
   );
 
-  if (view === 'command') {
+  if (view === 'command' || isDemo) {
     return (
       <div className="command-workspace">
         <CommandCenter
@@ -189,14 +199,9 @@ function App() {
           feeds={feedOutcomes}
           place={place}
           onBoundsChange={setViewportBounds}
-          onBackToMap={() => {
-            if (place === 'slussen') {
-              const url = new URL(window.location.href);
-              url.searchParams.delete('place');
-              window.history.replaceState(window.history.state, '', url);
-            }
-            setView('map');
-          }}
+          demoRecording={isDemo ? slussenRecording : undefined}
+          onExitDemo={() => exitInvestigation('command')}
+          onBackToMap={() => exitInvestigation('map')}
         />
         <OfflineBanner isOnline={isOnline} />
         <PrivacyNotice />

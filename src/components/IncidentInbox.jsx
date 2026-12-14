@@ -5,10 +5,11 @@ function operatorName(slug) {
   return OPERATOR_MAP.get(slug)?.name ?? slug;
 }
 
-function formatTime(ts) {
+function formatTime(ts, demoRecording) {
   return new Date(ts).toLocaleTimeString('sv-SE', {
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: demoRecording ? 'Europe/Stockholm' : undefined,
   });
 }
 
@@ -89,7 +90,7 @@ export function IncidentInbox({ incidents = [], selectedIncidentId = null, onSel
               )}
               <span className="incident-row__times">
                 <time className="incident-row__started" dateTime={new Date(inc.startedAt).toISOString()}>
-                  {formatTime(inc.startedAt)}
+                  {formatTime(inc.startedAt, inc.demoRecording)}
                 </time>
                 {inc.lastUpdate != null && (
                   <time
@@ -97,7 +98,7 @@ export function IncidentInbox({ incidents = [], selectedIncidentId = null, onSel
                     dateTime={new Date(inc.lastUpdate).toISOString()}
                     title="Last update"
                   >
-                    upd. {formatTime(inc.lastUpdate)}
+                    upd. {formatTime(inc.lastUpdate, inc.demoRecording)}
                   </time>
                 )}
               </span>

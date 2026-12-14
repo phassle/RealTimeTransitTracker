@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Map } from './Map';
 import { IncidentInbox } from './IncidentInbox';
 import { IncidentDetail } from './IncidentDetail';
@@ -10,18 +10,62 @@ import { RecordingControls } from './RecordingControls';
 import { useIncidents } from '../hooks/useIncidents';
 import { useWebcams } from '../hooks/useWebcams';
 import { nearbyWebcams } from '../services/nearbyWebcams';
+import { SLUSSEN_POLL_MS, validateSlussenRecording } from '../services/slussenRecording';
 import { SWEDEN_CENTER } from '../config/operators';
 import './CommandCenter.css';
 
 const INCIDENT_FOCUS_ZOOM = 14;
 const SLUSSEN_CENTER = [59.32, 18.072];
+const EMPTY = [];
 
 // `MapComponent` is injectable so tests can assert the focus wiring without a
 // real Leaflet instance. `now` is forwarded to useIncidents for deterministic
 // tests.
 // `cameras` is injectable so tests can supply a fixed webcam list without the
 // fetch; in the app it falls back to the curated/live webcam sources.
-export function CommandCenter({ vehicles = [], feeds = [], place, onBoundsChange, onBackToMap, MapComponent = Map, now, cameras: camerasProp }) {
+export function CommandCenter({ vehicles = EMPTY, feeds = EMPTY, now, demoRecording, onExitDemo, ...props }) {
+  const live = useIncidents(vehicles, { now, feeds });
+  if (demoRecording !== undefined) {
+    return <DemoSession input={demoRecording} onExit={onExitDemo} {...props} />;
+  }
+  return <Workspace session={live} {...props} />;
+}
+
+// Keep the Live session mounted but import only into this disposable session.
+// A stable empty input prevents poll effects from appending to the Recording.
+function DemoSession({ input, onExit, ...props }) {
+  const session = useIncidents(EMPTY);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    try {
+      validateSlussenRecording(input);
+      session.recording.import(input);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [input, session.recording.import]);
+  if (failed) {
+    return (
+      <div role="alert" className="command-center__demo-error">
+        Slussen demo recording could not be loaded.
+        <button type="button" onClick={onExit}>Return to live</button>
+      </div>
+    );
+  }
+  if (!session.replay.isReplaying) return null;
+  const missingPoll = session.replay.viewedTime - session.replay.snapshotTime >= SLUSSEN_POLL_MS;
+  const demo = {
+    ...session,
+    displayedVehicles: missingPoll ? EMPTY : session.displayedVehicles.map(v => ({ ...v, demoRecording: true })),
+    incidents: session.incidents.map(i => ({ ...i, demo: true, demoRecording: true })),
+    selectedIncident: session.selectedIncident && { ...session.selectedIncident, demo: true, demoRecording: true },
+    replay: { ...session.replay, isDemo: true, step: SLUSSEN_POLL_MS, missingPoll, returnToLive: onExit },
+  };
+  return <Workspace {...props} cameras={EMPTY} session={demo} />;
+}
+
+function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent = Map, cameras: camerasProp }) {
   const {
     incidents,
     feedStatuses,
@@ -35,7 +79,7 @@ export function CommandCenter({ vehicles = [], feeds = [], place, onBoundsChange
     displayedVehicles,
     verifyWebcam,
     injectIncident,
-  } = useIncidents(vehicles, { ...(now ? { now } : {}), feeds });
+  } = session;
 
   // Scenario mode (PRD #143): a transient what-if closure. When active it takes
   // over the map accent + right panel — the closed box is shaded, its in-area
@@ -59,11 +103,12 @@ export function CommandCenter({ vehicles = [], feeds = [], place, onBoundsChange
   const areaCenter = scenarioArea
     ? [(scenarioArea.south + scenarioArea.north) / 2, (scenarioArea.west + scenarioArea.east) / 2]
     : null;
-  const [lat, lng] = areaCenter ?? focus?.center ?? (place === 'slussen' ? SLUSSEN_CENTER : SWEDEN_CENTER);
+  const slussen = replay.isDemo || place === 'slussen';
+  const [lat, lng] = areaCenter ?? focus?.center ?? (slussen ? SLUSSEN_CENTER : SWEDEN_CENTER);
   // Keep manual pan and zoom across polls, but refocus even at coincident coordinates on selection.
   const center = useMemo(() => [lat, lng], [lat, lng, selectedIncidentId, scenarioActive]);
-  const focused = scenarioActive || (focus ? !focus.isDataProblem : place === 'slussen');
-  const zoom = focused ? INCIDENT_FOCUS_ZOOM : 6;
+  const focused = scenarioActive || (focus ? !focus.isDataProblem : slussen);
+  const zoom = replay.isDemo ? 16 : focused ? INCIDENT_FOCUS_ZOOM : 6;
   const highlightedVehicleIds = scenarioActive
     ? scenario.impact?.inAreaVehicleIds ?? []
     : focus
@@ -99,16 +144,18 @@ export function CommandCenter({ vehicles = [], feeds = [], place, onBoundsChange
       <header className="command-center__header">
         <strong>Transit</strong><span> / Command Center</span>
         {onBackToMap && <button type="button" onClick={onBackToMap}>Back to map</button>}
-        <b>{replay.isDemo ? 'Recording' : live ? 'LIVE' : 'Replay'}</b>
+        <b>{replay.isDemo ? 'Demo' : live ? 'LIVE' : 'Replay'}</b>
         {referenceTime != null && (
           <time dateTime={new Date(referenceTime).toISOString()}>
-            {new Date(referenceTime).toLocaleTimeString('sv-SE')}
+            {new Date(referenceTime).toLocaleTimeString('sv-SE', {
+              timeZone: replay.isDemo ? 'Europe/Stockholm' : undefined,
+            })}
           </time>
         )}
       </header>
       <div className="command-center__rail">
         <aside className="command-center__inbox" aria-label="Incident inbox">
-          <h2 className="command-center__title"><span>Incidents</span> <span>{incidents.length}</span></h2>
+          <h2 className="command-center__title"><span>{replay.isDemo ? 'Demo incidents' : 'Incidents'}</span> <span>{incidents.length}</span></h2>
           <IncidentInbox
             incidents={incidents}
             selectedIncidentId={selectedIncidentId}
@@ -125,7 +172,7 @@ export function CommandCenter({ vehicles = [], feeds = [], place, onBoundsChange
             <IncidentDetail incident={selectedIncident} webcams={live ? nearby : null} onVerify={verifyWebcam} />
           )}
         </aside>
-        <details className="command-center__tools">
+        {!replay.isDemo && <details className="command-center__tools">
           <summary>Feeds &amp; tools</summary>
           <FeedStatus statuses={feedStatuses} />
           <RecordingControls recording={recording} />
@@ -139,7 +186,7 @@ export function CommandCenter({ vehicles = [], feeds = [], place, onBoundsChange
               </button>
             </>
           )}
-        </details>
+        </details>}
       </div>
       <main className="command-center__map" aria-label="Map">
         <MapComponent
@@ -152,9 +199,9 @@ export function CommandCenter({ vehicles = [], feeds = [], place, onBoundsChange
           predictedVehicleIds={predictedVehicleIds}
           scenarioArea={scenarioArea}
         />
-        {selectedIncident?.demo && !scenarioActive && (
+        {(replay.isDemo || selectedIncident?.demo) && !scenarioActive && (
           <div className="command-center__demo-overlay" role="note">
-            Demo incident — synthetic content
+            {replay.isDemo ? 'Slussen demo — fictional observations' : 'Demo incident — synthetic content'}
           </div>
         )}
         {scenarioActive && <ScenarioBanner scenario={scenario.active} onExit={scenario.exit} />}

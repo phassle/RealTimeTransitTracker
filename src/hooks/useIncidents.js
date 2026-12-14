@@ -70,6 +70,7 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
   const replay = useMemo(() => ({
     isReplaying,
     viewedTime: replayTime,
+    snapshotTime: past?.time ?? null,
     isRecording: Boolean(imported),
     hasNewerUpdates: isReplaying && !imported && sessionRange?.end > replayTime,
     historyUnavailable: isReplaying && !past,
