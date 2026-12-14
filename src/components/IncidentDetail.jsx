@@ -84,6 +84,7 @@ export function IncidentDetail({ incident = null, webcams = [], onVerify = null 
   const claims = aggregateEvidence(incident);
   const timeline = timelineAnomalies(incident);
   const isOutage = incident.subject.kind === 'operator';
+  const { investigation } = incident;
   const verifications = incident.verifications ?? [];
 
   // Merge Anomalies and Verifications into one chronological timeline so a
@@ -132,6 +133,19 @@ export function IncidentDetail({ incident = null, webcams = [], onVerify = null 
             Data problem — the operator feed, not on-the-ground traffic
           </span>
         </header>
+      )}
+      {investigation && (
+        <section lang="sv" aria-label="Undersökningsområde">
+          {investigation.areaName && <h3 className="incident-detail__heading">{investigation.areaName}</h3>}
+          <strong>
+            {investigation.inside != null && `${investigation.inside} inom området, `}
+            {investigation.total} i händelsen
+          </strong>
+          {investigation.inside == null && <div>Områdesgräns saknas</div>}
+          {investigation.unknown > 0 && (
+            <div>{investigation.unknown === 1 ? '1 okänd position' : `${investigation.unknown} okända positioner`}</div>
+          )}
+        </section>
       )}
       <section className="incident-detail__why" aria-label="Why flagged?">
         <h3 className="incident-detail__heading">Why flagged?</h3>
