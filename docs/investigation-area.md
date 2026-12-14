@@ -37,3 +37,19 @@ fix time. The two-minute freshness limit applies at the selected time to the
 reported fix, falling back to receipt if no timestamp was supplied. Missing and
 stale positions are unknown; fresh positions without a boundary are unclassified.
 Polygon edges, including hole edges, count as inside.
+
+## Swedish evidence (#186)
+
+Select a geographic Incident to read the facts or ask e.g. “Vad händer vid
+Slussen?”, “När började händelsen?”, “Vilka fordon berörs?” or “Vad är
+orsaken?”. The place must match the selected Investigation area. It is not
+proof that the Incident occurred inside it. Change time with the Replay slider,
+not the prompt. Numbered references open each Vehicle's first detection and
+latest available position (including stale or missing status).
+
+`investigationAnswer(incident, replay, question)` produces the structured
+facts for `InvestigationEvidence` from the selected Incident only. `topic`
+identifies a supported question, `unsupported`, or `null` for the default
+facts. Keep the source, mode, reference time, unknowns and observation links
+visible independently of any optional local phrasing. No question or answer
+history, feed calls, or model is needed. Operator subjects have no area panel.

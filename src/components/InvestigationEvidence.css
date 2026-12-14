@@ -1,0 +1,44 @@
+.investigation {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.investigation form {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+.investigation input,
+.investigation button {
+  font: inherit;
+  color: inherit;
+  background: var(--surface, #f4f4f5);
+  border: 1px solid var(--border, #d4d4d8);
+  border-radius: 6px;
+  padding: 0.45rem;
+}
+
+.investigation input {
+  flex: 1;
+  min-width: 0;
+}
+
+.investigation a {
+  display: inline-block;
+  padding-inline: 0.35rem;
+  color: var(--accent);
+}
+
+.investigation button,
+.investigation summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.investigation details {
+  margin-top: 0.35rem;
+  border-top: 1px solid var(--border, #d4d4d8);
+  padding-block: 0.25rem;
+}
