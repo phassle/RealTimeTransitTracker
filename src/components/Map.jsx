@@ -45,7 +45,7 @@ function updateIdSet(state, nextIds) {
   return true;
 }
 
-export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], zoom = 11, onBoundsChange = null, theme = 'light', highlightedVehicleIds = EMPTY_VEHICLE_IDS, predictedVehicleIds = EMPTY_VEHICLE_IDS, userLocation = null, followedVehicleIds = EMPTY_FOLLOWED_VEHICLE_IDS, onFollowToggle = NOOP, followPosition = null, onMapClick = NOOP, scenarioArea = null }) {
+export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], zoom = 11, onBoundsChange = null, theme = 'light', highlightedVehicleIds = EMPTY_VEHICLE_IDS, predictedVehicleIds = EMPTY_VEHICLE_IDS, userLocation = null, followedVehicleIds = EMPTY_FOLLOWED_VEHICLE_IDS, onFollowToggle = NOOP, followPosition = null, onMapClick = NOOP, scenarioArea = null, observedTrails }) {
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
   // Singleton User location marker (PRD #111). A single circle marker managed
@@ -181,6 +181,22 @@ export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], 
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!observedTrails?.length) return;
+    const layer = L.layerGroup().addTo(mapInstanceRef.current);
+    const style = { color: '#a93c00', weight: 3, interactive: false };
+    for (const { points } of observedTrails) {
+      const coordinates = points
+        .filter((p, i) => !i || p.latitude !== points[i - 1].latitude || p.longitude !== points[i - 1].longitude)
+        .map(p => [p.latitude, p.longitude]);
+      if (coordinates.length > 1) L.polyline(coordinates, { ...style, smoothFactor: 0 }).addTo(layer);
+      for (const coordinate of coordinates) {
+        L.circleMarker(coordinate, { ...style, radius: 3, fillColor: '#fff', fillOpacity: 1 }).addTo(layer);
+      }
+    }
+    return () => layer.remove();
+  }, [observedTrails]);
 
   // Replay and notice controls can change the available map area without a window resize.
   useEffect(() => {

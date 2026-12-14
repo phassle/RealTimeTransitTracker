@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createIncidentHistory, recordingHistory } from '../services/incidentHistory';
+import { observedTrails } from '../services/observedTrails';
+import { OBSERVATION_FRESH_MS } from '../services/observationContinuity';
 import { predictImpact } from '../services/etaProjection';
 import { computeScenarioImpact, buildPresetScenario } from '../services/scenarioImpact';
 import { buildInjectedAnomalies } from '../services/injectedIncident';
@@ -34,6 +36,7 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
   // Session bounds mirror the buffer's rolling window so the scrub control can
   // never imply history outside "since tab open, capped at the window".
   const [replayTime, setReplayTime] = useState(null);
+  const [playback, setPlayback] = useState(null);
   const [liveRange, setLiveRange] = useState(null);
   const [imported, setImported] = useState(null);
   const source = imported ?? history;
@@ -60,20 +63,38 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
   }, [vehicles]);
 
   const isReplaying = replayTime !== null;
+  const playing = playback != null && !playback.paused && replayTime < playback.end &&
+    replayTime >= sessionRange?.start;
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(() => {
+      setReplayTime(time => Math.min(time + 30_000, playback.end));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [playing, playback]);
 
   const past = useMemo(() => isReplaying ? source.at(replayTime) : null,
     [source, isReplaying, replayTime, sessionRange?.start]);
   const incidents = isReplaying ? past?.incidents ?? [] : liveIncidents;
-  const displayedVehicles = isReplaying ? past?.vehicles ?? [] : vehicles;
+  const missingPoll = past != null && replayTime - past.time > OBSERVATION_FRESH_MS;
+  const displayedVehicles = isReplaying ? (missingPoll ? [] : past?.vehicles ?? []) : vehicles;
   const feedStatuses = operatorFeedStatuses(isReplaying ? past?.feeds ?? [] : feeds, OPERATORS);
 
   const replay = useMemo(() => ({
     isReplaying,
     viewedTime: replayTime,
     snapshotTime: past?.time ?? null,
+    missingPoll,
     isRecording: Boolean(imported),
     hasNewerUpdates: isReplaying && !imported && sessionRange?.end > replayTime,
     historyUnavailable: isReplaying && !past,
+    playback,
+    playing,
+    playFromStart: ({ startedAt, playbackStart }) => {
+      setPlayback({ startedAt, playbackStart, end: sessionRange.end });
+      setReplayTime(playbackStart);
+    },
+    togglePause: () => setPlayback(previous => ({ ...previous, paused: !previous.paused })),
     sessionStart: sessionRange?.start ?? null,
     sessionEnd: sessionRange?.end ?? null,
     // Scrub to a past moment, bounded to the session window so the view never
@@ -82,14 +103,16 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
       const range = source.buffer.range();
       if (!range) return;
       const clamped = Math.min(Math.max(time, range.start), range.end);
+      setPlayback(null);
       setReplayTime(clamped);
     },
     returnToLive: () => {
       if (imported) setSelectedIncidentId(null);
       setImported(null);
+      setPlayback(null);
       setReplayTime(null);
     },
-  }), [source, imported, isReplaying, replayTime, sessionRange, past]);
+  }), [source, imported, isReplaying, replayTime, sessionRange, past, playback, playing, missingPoll]);
 
   const selectedIncident = useMemo(() => {
     const base = incidents.find((i) => i.id === selectedIncidentId) ?? null;
@@ -106,6 +129,10 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
     return { ...base, verifications, projection };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incidents, selectedIncidentId, verificationsById, replayTime, imported]);
+
+  const through = replayTime ?? sessionRange?.end;
+  const trails = useMemo(() => observedTrails(source.buffer.snapshots(), selectedIncident, through),
+    [source, selectedIncident, through, sessionRange?.start]);
 
   // Mark a Webcam as a Verification of the selected Incident; lands on the
   // Incident's timeline (PRD #84 story 21). No-op if nothing is selected.
@@ -136,6 +163,7 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
   // leaves the live buffer and Incidents untouched.
   const importRecording = useCallback((input) => {
     const loaded = recordingHistory(input);
+    setPlayback(null);
     setImported(loaded);
     setReplayTime(loaded.buffer.range().end);
     setSelectedIncidentId(null);
@@ -194,8 +222,12 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
     incidents,
     feedStatuses,
     selectedIncidentId,
-    selectIncident: setSelectedIncidentId,
+    selectIncident: id => {
+      setPlayback(null);
+      setSelectedIncidentId(id);
+    },
     selectedIncident,
+    trails,
     focus,
     replay,
     recording,

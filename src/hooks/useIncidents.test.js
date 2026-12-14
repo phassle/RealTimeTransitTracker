@@ -33,8 +33,10 @@ describe('useIncidents', () => {
       initialProps: { v: stuck() },
     });
 
-    act(() => { t = 6 * MIN; });
-    rerender({ v: stuck() });
+    for (const minute of [2, 4, 6]) {
+      t = minute * MIN;
+      rerender({ v: stuck() });
+    }
 
     expect(result.current.incidents).toHaveLength(1);
     expect(result.current.incidents[0].lines).toEqual(['4']);
@@ -48,8 +50,10 @@ describe('useIncidents', () => {
       initialProps: { v: stuck() },
     });
 
-    act(() => { t = 6 * MIN; });
-    rerender({ v: stuck() });
+    for (const minute of [2, 4, 6]) {
+      t = minute * MIN;
+      rerender({ v: stuck() });
+    }
     act(() => { t = 8 * MIN; });
     rerender({ v: stuck() });
 
@@ -239,8 +243,10 @@ describe('useIncidents', () => {
         initialProps: { v: stuck() },
       });
       // Build up a live incident.
-      act(() => { t = 6 * MIN; });
-      rerender({ v: stuck() });
+      for (const minute of [2, 4, 6]) {
+        t = minute * MIN;
+        rerender({ v: stuck() });
+      }
       expect(result.current.incidents).toHaveLength(1);
       const liveEnd = result.current.replay.sessionEnd;
 
@@ -283,8 +289,10 @@ describe('useIncidents', () => {
       const { result, rerender } = renderHook(({ v }) => useIncidents(v, { now }), {
         initialProps: { v: stuck() },
       });
-      act(() => { t = 6 * MIN; });
-      rerender({ v: stuck() });
+      for (const minute of [2, 4, 6]) {
+        t = minute * MIN;
+        rerender({ v: stuck() });
+      }
       act(() => { result.current.injectIncident(); });
 
       const real = result.current.incidents.filter((i) => !i.demo);
@@ -308,8 +316,10 @@ describe('useIncidents', () => {
       const { result, rerender } = renderHook(({ v }) => useIncidents(v, { now }), {
         initialProps: { v: stalledPlusDownstream() },
       });
-      act(() => { t = 6 * MIN; });
-      rerender({ v: stalledPlusDownstream() });
+      for (const minute of [2, 4, 6]) {
+        t = minute * MIN;
+        rerender({ v: stalledPlusDownstream() });
+      }
 
       const inc = result.current.incidents.find((i) => i.vehicleIds.includes('sl:bus-1'));
       act(() => { result.current.selectIncident(inc.id); });
@@ -328,8 +338,10 @@ describe('useIncidents', () => {
       const { result, rerender } = renderHook(({ v }) => useIncidents(v, { now }), {
         initialProps: { v: stalledPlusDownstream() },
       });
-      act(() => { t = 6 * MIN; });
-      rerender({ v: stalledPlusDownstream() });
+      for (const minute of [2, 4, 6]) {
+        t = minute * MIN;
+        rerender({ v: stalledPlusDownstream() });
+      }
       const inc = result.current.incidents.find((i) => i.vehicleIds.includes('sl:bus-1'));
       act(() => { result.current.selectIncident(inc.id); });
       expect(result.current.selectedIncident.projection).not.toBeNull();
@@ -454,8 +466,10 @@ describe('useIncidents', () => {
     const { result, rerender } = renderHook(({ v }) => useIncidents(v, { now }), {
       initialProps: { v: stuck() },
     });
-    act(() => { t = 6 * MIN; });
-    rerender({ v: stuck() });
+    for (const minute of [2, 4, 6]) {
+      t = minute * MIN;
+      rerender({ v: stuck() });
+    }
 
     expect(result.current.focus).toBeNull();
 

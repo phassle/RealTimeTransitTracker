@@ -29,6 +29,8 @@
 // entry each, while a single-line/direction Incident yields exactly one (story 14).
 
 import { distanceMeters } from './anomalyRules';
+import { OBSERVATION_FRESH_MS } from './observationContinuity';
+export { OBSERVATION_FRESH_MS };
 import { PROXIMITY_THRESHOLD_M } from './incidentClustering';
 
 // Distance cap on the Downstream set: a same-line/direction vehicle further
@@ -47,10 +49,6 @@ export const REFERENCE_SPEED_MPS = 30000 / 3600; // ~30 km/h urban transit
 // is a 0–1 score driven by direction-known, count of fresh downstream
 // observations, and observation recency.
 export const CONFIDENCE_FLOOR = 0.5;
-
-// A downstream observation older than this (relative to `now`) is stale: it no
-// longer counts toward the fresh-observation tally and decays the recency term.
-export const OBSERVATION_FRESH_MS = 2 * 60 * 1000;
 
 // Confidence weights (sum to 1): a known direction is the dominant signal, then
 // having ≥2 fresh downstream observations, then how recent the latest one is.
