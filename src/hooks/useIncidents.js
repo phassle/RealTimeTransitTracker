@@ -1,8 +1,5 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
-import { createObservationBuffer } from '../services/observationBuffer';
-import { detectStationaryAnomalies, learnDwellSpots } from '../services/anomalyRules';
-import { detectFeedOutageAnomalies } from '../services/feedOutageRules';
-import { clusterIncidents } from '../services/incidentClustering';
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createIncidentHistory, recordingHistory } from '../services/incidentHistory';
 import { predictImpact } from '../services/etaProjection';
 import { computeScenarioImpact, buildPresetScenario } from '../services/scenarioImpact';
 import { buildInjectedAnomalies } from '../services/injectedIncident';
@@ -17,8 +14,7 @@ import { OPERATORS, OPERATOR_MAP, SWEDEN_CENTER } from '../config/operators';
 // Selecting an Incident exposes a `focus` (map centre + involved vehicle ids)
 // so the view can focus the map on the subject and highlight the vehicles.
 export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = {}) {
-  const bufferRef = useRef(null);
-  if (!bufferRef.current) bufferRef.current = createObservationBuffer();
+  const [history] = useState(createIncidentHistory);
 
   // Latest per-operator fetch outcomes, read inside the poll effect. Kept in a
   // ref so the effect (keyed on the vehicles reference, which changes with each
@@ -26,9 +22,7 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
   const feedsRef = useRef(feeds);
   feedsRef.current = feeds;
 
-  const incidentsRef = useRef([]);
-  const [incidents, setIncidents] = useState([]);
-  const [feedStatuses, setFeedStatuses] = useState(() => operatorFeedStatuses(feeds, OPERATORS));
+  const [liveIncidents, setLiveIncidents] = useState([]);
   const [selectedIncidentId, setSelectedIncidentId] = useState(null);
 
   // Verifications a human marked, keyed by incident id. Kept here (not on the
@@ -40,7 +34,10 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
   // Session bounds mirror the buffer's rolling window so the scrub control can
   // never imply history outside "since tab open, capped at the window".
   const [replayTime, setReplayTime] = useState(null);
-  const [sessionRange, setSessionRange] = useState(null);
+  const [liveRange, setLiveRange] = useState(null);
+  const [imported, setImported] = useState(null);
+  const source = imported ?? history;
+  const sessionRange = imported ? imported.buffer.range() : liveRange;
 
   // Scenario state (PRD #143). A Scenario is the user-initiated sibling of a
   // Projection (ADR 0005): a transient what-if premised on an invented area
@@ -56,48 +53,42 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
   // incidents. Live polling keeps filling the buffer even while replaying.
   // `now` is read inside the effect; it is intentionally not a dep.
   useEffect(() => {
-    const t = now();
-    const currentFeeds = feedsRef.current;
-    bufferRef.current.append({ time: t, vehicles, feeds: currentFeeds });
-    const snapshots = bufferRef.current.snapshots();
-    // Dwell spots are learned from the session buffer and suppress stationary
-    // detections at habitual stops (terminals, depots) — PRD #84 story 7.
-    const dwellSpots = learnDwellSpots(snapshots);
-    const anomalies = [
-      ...detectStationaryAnomalies(snapshots, t, { dwellSpots }),
-      ...detectFeedOutageAnomalies(snapshots, t),
-    ];
-    const next = clusterIncidents(incidentsRef.current, anomalies, t);
-    incidentsRef.current = next;
-    setIncidents(next);
-    setFeedStatuses(operatorFeedStatuses(currentFeeds, OPERATORS));
-    setSessionRange(bufferRef.current.range());
+    history.append({ time: now(), vehicles, feeds: feedsRef.current });
+    setLiveIncidents(history.latest());
+    setLiveRange(history.buffer.range());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vehicles]);
 
   const isReplaying = replayTime !== null;
 
-  // While replaying, render the buffer's snapshot at the scrubbed moment;
-  // otherwise the live vehicles. The marker lifecycle re-renders unchanged.
-  const displayedVehicles = isReplaying
-    ? bufferRef.current.at(replayTime)
-    : vehicles;
+  const past = useMemo(() => isReplaying ? source.at(replayTime) : null,
+    [source, isReplaying, replayTime, sessionRange?.start]);
+  const incidents = isReplaying ? past?.incidents ?? [] : liveIncidents;
+  const displayedVehicles = isReplaying ? past?.vehicles ?? [] : vehicles;
+  const feedStatuses = operatorFeedStatuses(isReplaying ? past?.feeds ?? [] : feeds, OPERATORS);
 
   const replay = useMemo(() => ({
     isReplaying,
     viewedTime: replayTime,
+    isRecording: Boolean(imported),
+    hasNewerUpdates: isReplaying && !imported && sessionRange?.end > replayTime,
+    historyUnavailable: isReplaying && !past,
     sessionStart: sessionRange?.start ?? null,
     sessionEnd: sessionRange?.end ?? null,
     // Scrub to a past moment, bounded to the session window so the view never
     // claims data from before the session started.
     scrubTo: (time) => {
-      const range = bufferRef.current.range();
+      const range = source.buffer.range();
       if (!range) return;
       const clamped = Math.min(Math.max(time, range.start), range.end);
       setReplayTime(clamped);
     },
-    returnToLive: () => setReplayTime(null),
-  }), [isReplaying, replayTime, sessionRange]);
+    returnToLive: () => {
+      if (imported) setSelectedIncidentId(null);
+      setImported(null);
+      setReplayTime(null);
+    },
+  }), [source, imported, isReplaying, replayTime, sessionRange, past]);
 
   const selectedIncident = useMemo(() => {
     const base = incidents.find((i) => i.id === selectedIncidentId) ?? null;
@@ -106,16 +97,19 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
     // per poll for the selected Incident only. It is NOT an Anomaly and never
     // joins the timeline — it is recomputed from the live buffer each render and
     // becomes null the moment the disruption clears (ADR 0005, PRD #136).
-    const range = bufferRef.current.range();
-    const projection = predictImpact(base, bufferRef.current, range?.end ?? now());
-    return { ...base, verifications: verificationsById[base.id] ?? [], projection };
+    const projection = replayTime === null
+      ? predictImpact(base, history.buffer, history.buffer.range()?.end ?? now())
+      : null;
+    const verifications = imported ? [] : (verificationsById[base.id] ?? [])
+      .filter((entry) => replayTime === null || entry.verifiedAt <= replayTime);
+    return { ...base, verifications, projection };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [incidents, selectedIncidentId, verificationsById]);
+  }, [incidents, selectedIncidentId, verificationsById, replayTime, imported]);
 
   // Mark a Webcam as a Verification of the selected Incident; lands on the
   // Incident's timeline (PRD #84 story 21). No-op if nothing is selected.
   const verifyWebcam = (camera) => {
-    if (!selectedIncidentId || !camera) return;
+    if (isReplaying || !selectedIncidentId || !camera) return;
     const entry = { webcamId: camera.id, webcamName: camera.name, verifiedAt: now() };
     setVerificationsById((prev) => ({
       ...prev,
@@ -130,9 +124,8 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
   // input. Live, non-injected incidents are untouched.
   const injectIncident = () => {
     const t = now();
-    const next = clusterIncidents(incidentsRef.current, buildInjectedAnomalies(t), t);
-    incidentsRef.current = next;
-    setIncidents(next);
+    history.inject(t, buildInjectedAnomalies(t));
+    setLiveIncidents(history.latest());
   };
 
   // Recording export/import (PRD #84 stories 25, 30). Export serializes the
@@ -140,25 +133,16 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
   // loads such a file back so Replay can scrub the captured window; it
   // validates before mutating, so a malformed/wrong-version file throws and
   // leaves the live buffer and Incidents untouched.
+  const importRecording = useCallback((input) => {
+    const loaded = recordingHistory(input);
+    setImported(loaded);
+    setReplayTime(loaded.buffer.range().end);
+    setSelectedIncidentId(null);
+  }, []);
   const recording = useMemo(() => ({
-    export: () => bufferRef.current.exportRecording(),
-    import: (input) => {
-      bufferRef.current.importRecording(input); // throws on invalid; no mutation
-      const range = bufferRef.current.range();
-      const t = range ? range.end : now();
-      const snapshots = bufferRef.current.snapshots();
-      const anomalies = detectStationaryAnomalies(snapshots, t, {
-        dwellSpots: learnDwellSpots(snapshots),
-      });
-      const next = clusterIncidents([], anomalies, t);
-      incidentsRef.current = next;
-      setIncidents(next);
-      setSessionRange(range);
-      setReplayTime(null);
-      setSelectedIncidentId(null);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), []);
+    export: () => source.buffer.exportRecording(),
+    import: importRecording,
+  }), [source, importRecording]);
 
   // Scenario blast radius: recomputed against the live buffer each poll (keyed
   // on `incidents`, which is a fresh array every poll) for the active Scenario
@@ -167,8 +151,8 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
   // the pipeline (PRD #143, ADR 0005). Null when no Scenario is active.
   const scenarioImpact = useMemo(() => {
     if (!activeScenario) return null;
-    const range = bufferRef.current.range();
-    return computeScenarioImpact(activeScenario, bufferRef.current, range?.end ?? now());
+    const range = history.buffer.range();
+    return computeScenarioImpact(activeScenario, history.buffer, range?.end ?? now());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeScenario, incidents]);
 
@@ -216,7 +200,7 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
     recording,
     scenario,
     displayedVehicles,
-    verifyWebcam,
+    verifyWebcam: isReplaying ? null : verifyWebcam,
     injectIncident,
   };
 }

@@ -24,13 +24,16 @@ export function ReplayControls({ replay }) {
       {isReplaying && (
         <div className="replay-controls__indicator" role="status">
           <span className="replay-controls__badge">● Viewing the past</span>
+          {replay.isRecording && <span>Recording</span>}
           <span className="replay-controls__time">{formatTime(viewedTime)}</span>
+          {replay.historyUnavailable && <span>History unavailable — outside the rolling window</span>}
+          {replay.hasNewerUpdates && <span>Newer Live updates available</span>}
         </div>
       )}
       <input
         className="replay-controls__slider"
         type="range"
-        min={sessionStart}
+        min={replay.historyUnavailable ? viewedTime : sessionStart}
         max={sessionEnd}
         value={value}
         step={1000}
