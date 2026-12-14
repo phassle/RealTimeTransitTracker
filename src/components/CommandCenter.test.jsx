@@ -38,6 +38,69 @@ function makeFakeMap() {
 }
 
 describe('CommandCenter', () => {
+  it('keeps Replay answers fixed through an outage and reports stale evidence on return to Live', () => {
+    const { FakeMap } = makeFakeMap();
+    const at = minute => new Date(2026, 6, 1, 14, minute).getTime();
+    const poll = (minute, ok) => (
+      <CommandCenter vehicles={ok ? stuck() : []} now={() => at(minute)} MapComponent={FakeMap} cameras={[]}
+        feeds={[{ operator: 'sl', ok, vehicleCount: ok ? 1 : 0 }]} place="slussen" />
+    );
+    const { rerender } = render(poll(21, true));
+    for (const minute of [23, 25, 27]) rerender(poll(minute, true));
+    fireEvent.click(screen.getByRole('button', { name: /Line 4/ }));
+    for (const minute of [28, 29, 32]) rerender(poll(minute, false));
+    fireEvent.change(screen.getByRole('slider'), { target: { value: at(27) } });
+    fireEvent.change(screen.getByLabelText('Fråga om händelsen'), { target: { value: 'Vad händer vid Slussen?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Fråga' }));
+    const answer = () => screen.getByLabelText('Svar').textContent;
+    expect(answer()).toMatch(/Trafiklab.*Replay.*14:27:00/);
+    rerender(poll(33, false));
+    expect(answer()).not.toMatch(/14:33|inaktuell/i);
+    fireEvent.click(screen.getByRole('button', { name: /return to live/i }));
+    expect(answer()).toMatch(/Trafiklab.*Live.*14:33:00/);
+    expect(answer()).toContain('Datakällan är inaktuell');
+    expect(answer()).toMatch(/1 okänd position.*sl:bus-1.*14:27:00.*inaktuell position/);
+  });
+
+  it('answers Swedish time, place and vehicle questions, not unrelated questions or guessed causes', () => {
+    const { FakeMap } = makeFakeMap();
+    render(<CommandCenter demoRecording={slussenRecording} MapComponent={FakeMap} />);
+    fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles/ }));
+    const ask = value => {
+      fireEvent.change(screen.getByLabelText('Fråga om händelsen'), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: 'Fråga' }));
+      return screen.getByLabelText('Svar').textContent;
+    };
+    expect(ask('När började händelsen?')).toContain('Händelsen började 14:22:00');
+    expect(ask('Vilken tid gäller?')).toContain('Vald tid är 14:32:30');
+    expect(ask('Vilka fordon berörs?')).toMatch(/Berörda fordon: 3.*demo:3/);
+    expect(ask('Hur många fordon finns vid Slussen?')).toContain('Antalet inom området är okänt');
+    expect(ask('Vad händer vid Slussen?')).toMatch(/stillastående.*Områdesgräns saknas/);
+    expect(ask('Varför står bussarna stilla?')).toContain('Orsaken är okänd');
+    expect(ask('Vad händer vid Odenplan?')).toContain('Frågan stöds inte');
+    expect(ask('Hur blir vädret vid Slussen?')).toContain('Frågan stöds inte');
+  });
+
+  it('answers from the selected observations and lets the investigator inspect them without asking', () => {
+    const { FakeMap } = makeFakeMap();
+    render(<CommandCenter demoRecording={slussenRecording} investigationArea={{ ...testArea, name: 'Slussen' }} MapComponent={FakeMap} />);
+    fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles/ }));
+    fireEvent.change(screen.getByRole('slider'), { target: { value: Date.parse('2026-06-15T14:27:00+02:00') } });
+    const area = screen.getByLabelText('Undersökningsområde');
+    expect(area.textContent).toContain('2 inom området, 2 i händelsen');
+    fireEvent.click(within(area).getByRole('link', { name: 'Visa observation för demo:2' }));
+    expect(document.activeElement.textContent).toMatch(/demo:2.*14:27:00/);
+    expect(within(area).getByText(/59.3194, 18.0731/)).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Fråga om händelsen'), { target: { value: 'Vad händer vid Slussen?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Fråga' }));
+    const answer = screen.getByLabelText('Svar');
+    expect(answer.textContent).toMatch(/Demoinspelning.*Replay.*14:27:00/);
+    expect(answer.textContent).toContain('2 inom området, 2 i händelsen');
+    expect(answer.textContent).toMatch(/demo:1.*demo:2/);
+    expect(within(answer).getAllByRole('link')).toHaveLength(2);
+    expect(answer.textContent).not.toMatch(/demo:3|14:32/);
+  });
+
   it('marks a missing beginning and an outage, updating only observed segments through Replay and Live', () => {
     const { FakeMap, props } = makeFakeMap();
     const at = minute => new Date(2026, 6, 1, 14, minute).getTime();
@@ -453,6 +516,7 @@ describe('CommandCenter', () => {
       t = 7 * MIN;
       rerender(<CommandCenter vehicles={stalledPlusDownstream(18.0686, 2)} MapComponent={FakeMap} now={now} />);
       expect(screen.getByLabelText('Expected impact')).toBeDefined();
+      expect(screen.getByLabelText('Fakta').textContent).not.toContain('sl:bus-2');
       fireEvent.change(screen.getByRole('slider'), { target: { value: 6 * MIN } });
       expect(props.last.predictedVehicleIds).toEqual([]);
       expect(screen.queryByLabelText('Expected impact')).toBeNull();
