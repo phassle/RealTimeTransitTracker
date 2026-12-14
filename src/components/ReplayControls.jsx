@@ -51,7 +51,16 @@ export function ReplayControls({ replay, selectedIncident, trails }) {
           {origin.playbackStart != null && origin.playbackStart > origin.startedAt && (
             <span>Missing beginning · {formatTime(origin.startedAt)}–{formatTime(origin.playbackStart)}</span>
           )}
-          {trails?.gaps.length > 0 && <span>▧ Missing observations</span>}
+          {trails?.gaps.length > 0 && (
+            <details className="replay-controls__intervals">
+              <summary>▧ Missing observations</summary>
+              <ul>
+                {trails.gaps.map(({ id, start, end }) => (
+                  <li key={`${id}:${start}`}>{id} · {formatTime(start)}–{formatTime(end)}</li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       )}
       <div className="replay-controls__markers">
@@ -79,6 +88,7 @@ export function ReplayControls({ replay, selectedIncident, trails }) {
         value={value}
         step={replay.step ?? 'any'}
         aria-label="Scrub the session window"
+        aria-valuetext={formatTime(value)}
         onChange={(e) => replay.scrubTo(Number(e.target.value))}
       />
       <div className="replay-controls__ends">
