@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { CommandCenter } from './CommandCenter';
 import { slussenRecording } from '../services/slussenRecording';
@@ -30,6 +30,80 @@ function makeFakeMap() {
 }
 
 describe('CommandCenter', () => {
+  it('marks a missing beginning and an outage, updating only observed segments through Replay and Live', () => {
+    const { FakeMap, props } = makeFakeMap();
+    const at = minute => new Date(2026, 6, 1, 14, minute).getTime();
+    const poll = (minute, vehicles = stuck()) => (
+      <CommandCenter vehicles={vehicles} now={() => at(minute)} MapComponent={FakeMap} cameras={[]}
+        feeds={[{ operator: 'sl', ok: !!vehicles.length, vehicleCount: vehicles.length }]} />
+    );
+    const { rerender } = render(poll(0));
+    for (const minute of [2, 4, 6]) rerender(poll(minute));
+    for (const minute of [7, 8, 9]) rerender(poll(minute, []));
+    rerender(poll(10));
+    rerender(poll(11, movingAt(18.07)));
+    rerender(poll(33, movingAt(18.08)));
+    fireEvent.click(screen.getByRole('button', { name: /Line 4/ }));
+    expect(screen.getByText('LIVE')).toBeDefined();
+    const segments = () => props.last.observedTrails.map(s => s.points.map(p => [p.time, p.longitude]));
+    const first = [[at(4), 18.0686], [at(6), 18.0686]];
+    expect(segments()).toEqual([first, [[at(10), 18.0686], [at(11), 18.07]], [[at(33), 18.08]]]);
+    expect(screen.getByText(/Missing beginning.*14:00:00.*14:04:00/)).toBeDefined();
+    expect(screen.getByLabelText(/Missing observations.*14:06:00.*14:10:00/)).toBeDefined();
+    expect(screen.getByLabelText('Last detection').dateTime).toBe(new Date(at(6)).toISOString());
+    fireEvent.change(screen.getByRole('slider'), { target: { value: at(20) } });
+    expect(props.last.vehicles).toEqual([]);
+    expect(within(screen.getByLabelText('Replay timeline')).getByRole('status').textContent).toMatch(/Missing observations/);
+    fireEvent.change(screen.getByRole('slider'), { target: { value: at(8) } });
+    expect(segments()).toEqual([first]);
+    expect(screen.queryByLabelText(/Missing observations.*14:10:00/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /return to live/i }));
+    expect(segments()).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Spela från start' }));
+    expect(screen.getByRole('slider').value).toBe(String(at(4)));
+    expect(screen.getByText(/Missing beginning.*14:00:00.*14:04:00/)).toBeDefined();
+    expect(screen.getByText('No incidents')).toBeDefined();
+    expect(segments()).toEqual([]);
+  });
+
+  it('plays the demo from the actual start without revealing future membership and pauses on scrub', () => {
+    vi.useFakeTimers();
+    try {
+      const { FakeMap, props } = makeFakeMap();
+      render(<CommandCenter MapComponent={FakeMap} demoRecording={slussenRecording} />);
+      fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles/ }));
+      expect(screen.getAllByLabelText(/Missing observations.*14:18:00.*14:21:00/)).toHaveLength(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Spela från start' }));
+      const slider = screen.getByRole('slider');
+      const start = Date.parse('2026-06-15T14:22:00+02:00');
+      expect(slider.value).toBe(String(start));
+      expect(props.last.highlightedVehicleIds).toEqual([]);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(Number(slider.value)).toBeGreaterThan(start);
+      fireEvent.change(slider, { target: { value: start + 5 * MIN } });
+      act(() => vi.advanceTimersByTime(2000));
+      expect(slider.value).toBe(String(start + 5 * MIN));
+      expect([...new Set(props.last.observedTrails.map(t => t.id))]).toEqual(['demo:1', 'demo:2']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not count a silent interval or a frozen position toward a stationary Incident', () => {
+    const { FakeMap } = makeFakeMap();
+    const poll = (minute, timestamp = minute * 60) => (
+      <CommandCenter vehicles={[{ ...stuck()[0], timestamp }]} now={() => minute * MIN} MapComponent={FakeMap} cameras={[]} />
+    );
+    const { rerender } = render(poll(0));
+    rerender(poll(6));
+    expect(screen.getByText('No incidents')).toBeDefined();
+    for (let minute = 7; minute <= 8; minute++) rerender(poll(minute, 360));
+    for (let minute = 9; minute <= 12; minute++) rerender(poll(minute));
+    expect(screen.getByText('No incidents')).toBeDefined();
+    for (let minute = 13; minute <= 14; minute++) rerender(poll(minute));
+    expect(screen.getByRole('button', { name: /Line 4/ })).toBeDefined();
+  });
+
   it('scrubs the whole Incident to 14:27, excluding later arrivals and resolution until Live', () => {
     const { FakeMap, props } = makeFakeMap();
     const at = (minute) => new Date(2026, 6, 1, 14, minute).getTime();
@@ -38,6 +112,8 @@ describe('CommandCenter', () => {
     const { rerender } = render(poll(stuck()));
     const both = () => [...stuck(), { ...stuck()[0], id: 'sl:bus-2', line: '7' }];
     time = at(22) + 500;
+    rerender(poll(both()));
+    time = at(24);
     rerender(poll(both()));
     time = at(26);
     rerender(poll(both()));
@@ -101,6 +177,8 @@ describe('CommandCenter', () => {
         format: 'rtt-recording', version: 1,
         snapshots: [
           { time: 0, vehicles: stuck() },
+          { time: 2 * MIN, vehicles: stuck() },
+          { time: 4 * MIN, vehicles: stuck() },
           { time: 6 * MIN, vehicles: stuck() },
           { time: 12 * MIN, vehicles: movingAt(19) },
         ],
@@ -175,6 +253,8 @@ describe('CommandCenter', () => {
       <CommandCenter vehicles={stuck()} now={() => time} MapComponent={FakeMap} demoRecording={demoRecording} />
     );
     const { rerender } = render(view(0));
+    rerender(view(2 * MIN));
+    rerender(view(4 * MIN));
     rerender(view(5 * MIN, input));
     expect(screen.getByRole('alert').textContent).toMatch(/Slussen.*could not be loaded/);
     expect(screen.queryByTestId('fake-map')).toBeNull();
@@ -221,8 +301,10 @@ describe('CommandCenter', () => {
     );
 
     // Advance past the stationary threshold so an Incident is raised.
-    act(() => { t = 6 * MIN; });
-    rerender(<CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={now} />);
+    for (const minute of [2, 4, 6]) {
+      t = minute * MIN;
+      rerender(<CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={now} />);
+    }
 
     // Before selection: map is not yet focused on the incident.
     expect(props.last.highlightedVehicleIds).toEqual([]);
@@ -265,8 +347,10 @@ describe('CommandCenter', () => {
       const { rerender } = render(
         <CommandCenter vehicles={stalledPlusDownstream(18.0686, 0)} MapComponent={FakeMap} now={now} />,
       );
-      act(() => { t = 6 * MIN; });
-      rerender(<CommandCenter vehicles={stalledPlusDownstream(18.0686, 1)} MapComponent={FakeMap} now={now} />);
+      for (const minute of [2, 4, 6]) {
+        t = minute * MIN;
+        rerender(<CommandCenter vehicles={stalledPlusDownstream(18.0686, 1)} MapComponent={FakeMap} now={now} />);
+      }
 
       // No selection yet ⇒ no forecast accent.
       expect(props.last.predictedVehicleIds).toEqual([]);
@@ -297,8 +381,10 @@ describe('CommandCenter', () => {
       const { rerender } = render(
         <CommandCenter vehicles={stalledPlusDownstream(18.0686, 0)} MapComponent={FakeMap} now={now} />,
       );
-      act(() => { t = 6 * MIN; });
-      rerender(<CommandCenter vehicles={stalledPlusDownstream(18.0686, 1)} MapComponent={FakeMap} now={now} />);
+      for (const minute of [2, 4, 6]) {
+        t = minute * MIN;
+        rerender(<CommandCenter vehicles={stalledPlusDownstream(18.0686, 1)} MapComponent={FakeMap} now={now} />);
+      }
       fireEvent.click(screen.getByRole('button', { name: /Line 4/ }));
       expect(props.last.predictedVehicleIds).toContain('sl:bus-2');
 
@@ -339,8 +425,10 @@ describe('CommandCenter', () => {
     const { rerender } = render(
       <CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={now} />,
     );
-    act(() => { t = 6 * MIN; });
-    rerender(<CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={now} />);
+    for (const minute of [2, 4, 6]) {
+      t = minute * MIN;
+      rerender(<CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={now} />);
+    }
 
     // Before selection: no detail rendered, just the placeholder.
     expect(screen.getByText(/Select an incident/)).toBeDefined();
@@ -404,8 +492,10 @@ describe('CommandCenter', () => {
     const { rerender } = render(
       <CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={now} cameras={cameras} />,
     );
-    act(() => { t = 6 * MIN; });
-    rerender(<CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={now} cameras={cameras} />);
+    for (const minute of [2, 4, 6]) {
+      t = minute * MIN;
+      rerender(<CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={now} cameras={cameras} />);
+    }
 
     fireEvent.click(screen.getByRole('button', { name: /Line 4/ }));
 
@@ -471,6 +561,8 @@ describe('CommandCenter', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /Line/ }));
       expect(within(mapRegion).getByText(/demo/i)).toBeDefined();
+      expect(screen.getByText('No observations available for playback')).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Spela från start' })).toBeNull();
     });
   });
 

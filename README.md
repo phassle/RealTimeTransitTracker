@@ -25,6 +25,15 @@ and compare 14:32:30 with 14:27 Stockholm time. Observations are missing between
 14:18 and 14:21. **Return to live** discards the demo and starts Live polling.
 The ordinary map never loads demo observations into its history.
 
+The solid line with white dots is an Observed trail, not a route or forecast.
+Hatching marks missing observations; hover for the Vehicle and time interval.
+Missing Vehicles, failed polls, stale positions and gaps longer than two minutes
+break the trail and stationary evidence. **Spela från start** plays at 30×
+from the Incident start or the earliest remaining relevant observation.
+A missing beginning is labeled. Before the first detection, Replay shows
+the observations but not the later Incident or its membership. Scrubbing
+stops playback; reaching the end does not automatically return to Live.
+
 ## Current transport modes
 
 - Metro

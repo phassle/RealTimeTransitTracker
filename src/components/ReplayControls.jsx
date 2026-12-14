@@ -7,7 +7,7 @@ import './ReplayControls.css';
 // Bounded to "since tab open, capped at the rolling window" — never implies
 // history it does not have.
 
-export function ReplayControls({ replay, selectedIncident }) {
+export function ReplayControls({ replay, selectedIncident, trails }) {
   const { isReplaying, viewedTime, sessionStart, sessionEnd, isDemo } = replay;
   const formatTime = t => new Date(t).toLocaleTimeString('sv-SE', {
     timeZone: isDemo ? 'Europe/Stockholm' : undefined,
@@ -17,6 +17,8 @@ export function ReplayControls({ replay, selectedIncident }) {
   if (sessionStart == null || sessionEnd == null) return null;
 
   const value = viewedTime ?? sessionEnd;
+  const origin = replay.playback ?? trails;
+  const position = time => 100 * (time - sessionStart) / (sessionEnd - sessionStart || 1);
   const markers = [
     ['Incident start', selectedIncident?.startedAt],
     ['Last detection', selectedIncident?.lastUpdate],
@@ -34,14 +36,38 @@ export function ReplayControls({ replay, selectedIncident }) {
           {replay.hasNewerUpdates && <span>Newer Live updates available</span>}
         </div>
       )}
+      {origin && (
+        <div className="replay-controls__observations">
+          {replay.playback && value < replay.playback.end && !replay.historyUnavailable ? (
+            <button type="button" onClick={replay.togglePause}>
+              {replay.playing ? 'Pause' : 'Resume'} · 30×
+            </button>
+          ) : trails?.playbackStart != null && (
+            <button type="button" onClick={() => replay.playFromStart(trails)}>Spela från start</button>
+          )}
+          {trails && (trails.playbackStart == null
+            ? <span>No observations available for playback</span>
+            : <span>○─○ Observed trails</span>)}
+          {origin.playbackStart != null && origin.playbackStart > origin.startedAt && (
+            <span>Missing beginning · {formatTime(origin.startedAt)}–{formatTime(origin.playbackStart)}</span>
+          )}
+          {trails?.gaps.length > 0 && <span>▧ Missing observations</span>}
+        </div>
+      )}
       <div className="replay-controls__markers">
+        {trails?.gaps.map(({ id, start, end }) => {
+          const label = `Missing observations · ${id} · ${formatTime(start)}–${formatTime(end)}`;
+          return <span className="replay-controls__gap" role="img" key={`${id}:${start}`}
+            aria-label={label} title={label}
+            style={{ left: `${position(start)}%`, width: `${position(end) - position(start)}%` }} />;
+        })}
         {markers.map(([label, time]) => (
           <time
             key={label}
             aria-label={label}
             dateTime={new Date(time).toISOString()}
             title={`${label} · ${formatTime(time)}`}
-            style={{ left: `${100 * (time - sessionStart) / (sessionEnd - sessionStart || 1)}%` }}
+            style={{ left: `${position(time)}%` }}
           />
         ))}
       </div>

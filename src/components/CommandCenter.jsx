@@ -87,6 +87,7 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
   // replaces the IncidentDetail. It never touches the Incident pipeline.
   const live = !replay.isReplaying && !replay.isDemo;
   const scenarioActive = live && scenario.active != null;
+  const trails = scenarioActive ? null : session.trails;
   const scenarioArea = scenarioActive ? scenario.active.area : null;
 
   // Fetch the webcam list once (only when not injected); no polling, no impact
@@ -197,6 +198,7 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
           onBoundsChange={onBoundsChange}
           highlightedVehicleIds={highlightedVehicleIds}
           predictedVehicleIds={predictedVehicleIds}
+          observedTrails={trails?.segments ?? EMPTY}
           scenarioArea={scenarioArea}
         />
         {(replay.isDemo || selectedIncident?.demo) && !scenarioActive && (
@@ -207,7 +209,7 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
         {scenarioActive && <ScenarioBanner scenario={scenario.active} onExit={scenario.exit} />}
       </main>
       <footer aria-label="Replay timeline">
-        <ReplayControls replay={replay} selectedIncident={scenarioActive ? null : selectedIncident} />
+        <ReplayControls replay={replay} selectedIncident={scenarioActive ? null : selectedIncident} trails={trails} />
       </footer>
     </div>
   );

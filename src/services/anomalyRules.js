@@ -8,6 +8,8 @@
 // MVP rule (Slice 1): stationary-on-active-trip. Thresholds are named constants
 // to be calibrated against the live feed.
 
+import { observationGap, observedPosition } from './observationContinuity';
+
 export const STATIONARY_DURATION_MS = 5 * 60 * 1000; // ~5 min stuck
 export const DISPLACEMENT_THRESHOLD_M = 30;          // movement below this = "not progressing"
 
@@ -30,10 +32,6 @@ export function distanceMeters(lat1, lon1, lat2, lon2) {
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a));
-}
-
-function hasCoords(x) {
-  return x && x.latitude != null && x.longitude != null;
 }
 
 function onActiveTrip(x) {
@@ -93,20 +91,26 @@ export function learnDwellSpots(
 
   // Standing samples: a vehicle within the displacement threshold of where the
   // same vehicle was last seen is standing still at that location.
-  const lastSeen = new Map();
+  let lastSeen = new Map();
+  let previousTime;
   const samples = [];
   for (const snap of snapshots) {
+    const current = new Map();
     for (const v of snap.vehicles) {
-      if (!hasCoords(v)) continue;
+      if (!observedPosition(v, snap)) continue;
       const prev = lastSeen.get(v.id);
       if (
         prev &&
+        !observationGap(previousTime, prev.timestamp, snap.time, v.timestamp) &&
+        (v.timestamp == null || Number(v.timestamp) !== Number(prev.timestamp)) &&
         distanceMeters(v.latitude, v.longitude, prev.latitude, prev.longitude) <= DISPLACEMENT_THRESHOLD_M
       ) {
         samples.push({ vehicleId: v.id, latitude: v.latitude, longitude: v.longitude });
       }
-      lastSeen.set(v.id, { latitude: v.latitude, longitude: v.longitude });
+      current.set(v.id, v);
     }
+    lastSeen = current;
+    previousTime = snap.time;
   }
 
   // Greedy spatial clustering of standing samples around moving centroids.
@@ -168,20 +172,25 @@ export function detectStationaryAnomalies(snapshots, now, { dwellSpots = [] } = 
   const anomalies = [];
 
   for (const v of latest.vehicles) {
-    if (!onActiveTrip(v) || !hasCoords(v)) continue;
+    if (!onActiveTrip(v) || !observedPosition(v, latest)) continue;
     if (atDwellSpot(v, dwellSpots, DWELL_RADIUS_M)) continue;
 
     let startedAt = latest.time;
+    let lastObservedAt = latest.time;
+    let timestamp = v.timestamp;
     for (let i = snapshots.length - 2; i >= 0; i--) {
       const prev = vehicleAt(i, v.id);
-      if (!prev || !onActiveTrip(prev) || !hasCoords(prev)) break;
+      if (!onActiveTrip(prev) || !observedPosition(prev, snapshots[i])) break;
+      if (observationGap(snapshots[i].time, prev.timestamp, startedAt, timestamp)) break;
       if (distanceMeters(v.latitude, v.longitude, prev.latitude, prev.longitude) > DISPLACEMENT_THRESHOLD_M) {
         break;
       }
       startedAt = snapshots[i].time;
+      timestamp = prev.timestamp;
+      if (v.timestamp != null && Number(prev.timestamp) === Number(v.timestamp)) lastObservedAt = startedAt;
     }
 
-    const measuredStationaryMs = now - startedAt;
+    const measuredStationaryMs = lastObservedAt - startedAt;
     if (measuredStationaryMs >= STATIONARY_DURATION_MS) {
       anomalies.push({
         ruleId: 'stationary-on-active-trip',

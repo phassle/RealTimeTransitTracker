@@ -9,6 +9,7 @@ import {
 } from './anomalyRules';
 
 const MIN = 60 * 1000;
+const continuous = [0, 2 * MIN, 4 * MIN, 6 * MIN];
 
 // A vehicle fixture at a fixed home position unless overridden.
 function vehicle(overrides = {}) {
@@ -43,7 +44,7 @@ describe('distanceMeters', () => {
 
 describe('detectStationaryAnomalies — stationary on active trip', () => {
   it('flags a vehicle stationary on an active trip beyond the threshold', () => {
-    const snaps = track([0, 3 * MIN, 6 * MIN], () => vehicle());
+    const snaps = track(continuous, () => vehicle());
     const anomalies = detectStationaryAnomalies(snaps, 6 * MIN);
 
     expect(anomalies).toHaveLength(1);
@@ -59,14 +60,14 @@ describe('detectStationaryAnomalies — stationary on active trip', () => {
   });
 
   it('does not flag a vehicle without an active trip', () => {
-    const snaps = track([0, 3 * MIN, 6 * MIN], () => vehicle({ tripId: undefined }));
+    const snaps = track(continuous, () => vehicle({ tripId: undefined }));
     expect(detectStationaryAnomalies(snaps, 6 * MIN)).toHaveLength(0);
   });
 
   it('does not flag a vehicle that is moving slowly but still progressing', () => {
     // Each poll the vehicle creeps ~25 m north; over 6 min it has covered ~150 m,
     // well past the displacement threshold, so the stationary span is short.
-    const snaps = track([0, 3 * MIN, 6 * MIN], (time) => {
+    const snaps = track(continuous, (time) => {
       const steps = time / (3 * MIN); // 0, 1, 2
       return vehicle({ latitude: 59.3293 + steps * 0.0009 });
     });
@@ -97,13 +98,13 @@ describe('detectStationaryAnomalies — stationary on active trip', () => {
     });
     // Perfectly stationary over well past the threshold — would flag if it were
     // a transit vehicle on an active trip, but a helicopter has no tripId.
-    const snaps = track([0, 3 * MIN, 6 * MIN], () => helicopter());
+    const snaps = track(continuous, () => helicopter());
     expect(detectStationaryAnomalies(snaps, 6 * MIN)).toHaveLength(0);
   });
 
   it('ignores tiny jitter below the displacement threshold', () => {
     // ~10 m of GPS jitter, under the 30 m threshold → still counts as stationary.
-    const snaps = track([0, 3 * MIN, 6 * MIN], (time) => {
+    const snaps = track(continuous, (time) => {
       const jitter = (time / (3 * MIN)) * 0.00009; // ~10 m steps
       return vehicle({ latitude: 59.3293 + jitter });
     });
@@ -116,7 +117,7 @@ describe('detectStationaryAnomalies — stationary on active trip', () => {
     const snaps = [
       { time: 0, vehicles: [vehicle({ id: 'first' }), vehicle({ id: 'second' }), dupStationary] },
       {
-        time: 3 * MIN,
+        time: 2 * MIN,
         vehicles: [
           vehicle({ id: 'first' }),
           vehicle({ id: 'second' }),
@@ -124,6 +125,7 @@ describe('detectStationaryAnomalies — stationary on active trip', () => {
           dupStationary,
         ],
       },
+      { time: 4 * MIN, vehicles: [vehicle({ id: 'first' }), vehicle({ id: 'second' }), dupStationary] },
       {
         time: 6 * MIN,
         vehicles: [vehicle({ id: 'first' }), vehicle({ id: 'second' }), dupStationary],
@@ -151,11 +153,16 @@ function veh(id, pos) {
 }
 
 describe('learnDwellSpots — session-learned suppression zones', () => {
+  it('does not learn standing from two observations separated by an outage', () => {
+    const vehicles = ['a', 'b', 'c'].map(id => veh(id, SPOT_A));
+    expect(learnDwellSpots([{ time: 0, vehicles }, { time: 6 * MIN, vehicles }])).toEqual([]);
+  });
+
   it('learns a Dwell spot where many distinct vehicles have stood still', () => {
     // three distinct vehicles each stand at A across two consecutive snapshots
     const snaps = [
       { time: 0, vehicles: [veh('v1', SPOT_A), veh('v2', SPOT_A), veh('v3', SPOT_A)] },
-      { time: 3 * MIN, vehicles: [veh('v1', SPOT_A), veh('v2', SPOT_A), veh('v3', SPOT_A)] },
+      { time: 2 * MIN, vehicles: [veh('v1', SPOT_A), veh('v2', SPOT_A), veh('v3', SPOT_A)] },
     ];
     const spots = learnDwellSpots(snaps);
     expect(spots).toHaveLength(1);
@@ -168,7 +175,8 @@ describe('learnDwellSpots — session-learned suppression zones', () => {
   it('does not learn a spot where only one vehicle has stood (a real stall)', () => {
     const snaps = [
       { time: 0, vehicles: [veh('stuck', SPOT_B)] },
-      { time: 3 * MIN, vehicles: [veh('stuck', SPOT_B)] },
+      { time: 2 * MIN, vehicles: [veh('stuck', SPOT_B)] },
+      { time: 4 * MIN, vehicles: [veh('stuck', SPOT_B)] },
       { time: 6 * MIN, vehicles: [veh('stuck', SPOT_B)] },
     ];
     expect(learnDwellSpots(snaps)).toHaveLength(0);
@@ -180,7 +188,8 @@ describe('detectStationaryAnomalies — Dwell spot suppression', () => {
     // history establishes A as a Dwell spot; a fourth vehicle now stands there
     const snaps = [
       { time: 0, vehicles: [veh('v1', SPOT_A), veh('v2', SPOT_A), veh('v3', SPOT_A), veh('v4', SPOT_A)] },
-      { time: 3 * MIN, vehicles: [veh('v1', SPOT_A), veh('v2', SPOT_A), veh('v3', SPOT_A), veh('v4', SPOT_A)] },
+      { time: 2 * MIN, vehicles: [veh('v1', SPOT_A), veh('v2', SPOT_A), veh('v3', SPOT_A), veh('v4', SPOT_A)] },
+      { time: 4 * MIN, vehicles: [veh('v4', SPOT_A)] },
       { time: 6 * MIN, vehicles: [veh('v4', SPOT_A)] },
     ];
     const dwellSpots = learnDwellSpots(snaps);
@@ -191,7 +200,8 @@ describe('detectStationaryAnomalies — Dwell spot suppression', () => {
     // A is a Dwell spot (v1..v3); 'stuck' stands at far-away B beyond threshold
     const snaps = [
       { time: 0, vehicles: [veh('v1', SPOT_A), veh('v2', SPOT_A), veh('v3', SPOT_A), veh('stuck', SPOT_B)] },
-      { time: 3 * MIN, vehicles: [veh('v1', SPOT_A), veh('v2', SPOT_A), veh('v3', SPOT_A), veh('stuck', SPOT_B)] },
+      { time: 2 * MIN, vehicles: [veh('v1', SPOT_A), veh('v2', SPOT_A), veh('v3', SPOT_A), veh('stuck', SPOT_B)] },
+      { time: 4 * MIN, vehicles: [veh('stuck', SPOT_B)] },
       { time: 6 * MIN, vehicles: [veh('stuck', SPOT_B)] },
     ];
     const dwellSpots = learnDwellSpots(snaps);
@@ -202,7 +212,7 @@ describe('detectStationaryAnomalies — Dwell spot suppression', () => {
   });
 
   it('flags as usual when no Dwell spots are supplied', () => {
-    const snaps = track([0, 3 * MIN, 6 * MIN], () => vehicle());
+    const snaps = track(continuous, () => vehicle());
     expect(detectStationaryAnomalies(snaps, 6 * MIN, { dwellSpots: [] })).toHaveLength(1);
   });
 });
