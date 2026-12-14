@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { CommandCenter } from './CommandCenter';
 import { slussenRecording } from '../services/slussenRecording';
@@ -75,6 +75,76 @@ describe('CommandCenter', () => {
     expect(screen.getByLabelText('Svar').textContent).toMatch(/Berörda fordon: 2.*14:27:00.*Områdesgräns saknas/);
     fireEvent.click(screen.getByRole('link', { name: 'Visa observation för demo:2' }));
     expect(document.activeElement.textContent).toMatch(/demo:2.*14:27:00/);
+  });
+
+  describe('optional local phrasing', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    function ask() {
+      const { FakeMap } = makeFakeMap();
+      render(<CommandCenter demoRecording={slussenRecording} MapComponent={FakeMap} />);
+      fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles/ }));
+      fireEvent.change(screen.getByLabelText('Fråga om händelsen'), { target: { value: 'Vilka fordon berörs?' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Fråga' }));
+      return screen.getByLabelText('Svar');
+    }
+
+    it('discloses download size and keeps the evidence usable when declined, without fetching', () => {
+      const network = vi.fn();
+      vi.stubGlobal('fetch', network);
+      const answer = ask();
+      expect(screen.getByText(/lokal AI.*\d+.*kB/i)).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Nej tack' }));
+      expect(answer.textContent).toMatch(/Berörda fordon: 3.*Demoinspelning.*Replay.*14:32:30/);
+      expect(within(answer).getAllByRole('link')).toHaveLength(3);
+      expect(network).not.toHaveBeenCalled();
+    });
+
+    it('explains unavailable browser support without blocking the answer', () => {
+      vi.stubGlobal('fetch', undefined);
+      const answer = ask();
+      expect(screen.getByText(/webbläsaren saknar stöd/i)).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Hämta lokal AI' })).toBeNull();
+      expect(answer.textContent).toContain('Berörda fordon: 3');
+      expect(within(answer).getAllByRole('link')).toHaveLength(3);
+    });
+
+    it('downloads only the model on opt-in and phrases the current selection even if the playhead moved', async () => {
+      let finishDownload;
+      const download = new Promise(resolve => { finishDownload = resolve; });
+      const network = vi.fn(() => download);
+      vi.stubGlobal('fetch', network);
+      const answer = ask();
+      expect(network).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Hämta lokal AI' }));
+      expect(network).toHaveBeenCalledWith('/models/sv-phrasing.json', expect.objectContaining({
+        cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+      }));
+      fireEvent.change(screen.getByRole('slider'), { target: { value: Date.parse('2026-06-15T14:27:00+02:00') } });
+      await act(async () => finishDownload(Response.json([['vilka fordon', 'list']])));
+      expect(answer.textContent).toContain('Lokal AI');
+      expect(answer.textContent).toMatch(/Demoinspelning.*Replay.*14:27:00.*2 i händelsen.*demo:1.*demo:2/);
+      expect(answer.textContent).not.toMatch(/demo:3|14:32/);
+      expect(within(answer).getAllByRole('link')).toHaveLength(2);
+      expect(network).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['download failure', () => new Response(null, { status: 503 }), /kunde inte hämtas/i],
+      ['invalid model', () => Response.json([null]), /kunde inte användas/i],
+      ['unsupported prediction', () => Response.json([['vilka fordon', 'Olycka vid Slussen']]), /kunde inte formulera/i],
+      ['wrong topic', () => Response.json([['vilka fordon', 'clock']]), /kunde inte formulera/i],
+    ])('keeps the model-free answer and links on %s without cloud fallback', async (_, respond, message) => {
+      const network = vi.fn(async () => respond());
+      vi.stubGlobal('fetch', network);
+      const answer = ask();
+      const original = answer.textContent;
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hämta lokal AI' })));
+      expect(screen.getByText(message).textContent).toContain('utan AI');
+      expect(answer.textContent).toBe(original);
+      expect(within(answer).getAllByRole('link')).toHaveLength(3);
+      expect(network).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('offers tilt on selecting Slussen from the regular Command Center while staying Live', () => {

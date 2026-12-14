@@ -10,6 +10,13 @@
   margin-bottom: 0.6rem;
 }
 
+.investigation__model {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
 .investigation input,
 .investigation button {
   font: inherit;

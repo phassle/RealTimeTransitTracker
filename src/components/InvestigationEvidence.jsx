@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { investigationAnswer } from '../services/investigationAnswer';
+import { downloadPhrasingModel, localPhrasing } from '../services/localPhrasing';
 import './InvestigationEvidence.css';
 
 const positionLabels = {
@@ -12,10 +13,21 @@ const positionLabels = {
 
 export function InvestigationEvidence({ incident, replay }) {
   const [question, setQuestion] = useState('');
+  const [ai, setAi] = useState({ status: typeof fetch === 'function' ? 'off' : 'unavailable' });
   const id = useId();
-  const { topic, source, mode, timeZone, referenceTime, areaName, inside, total, unknown, startedAt, stale, observations } =
-    investigationAnswer(incident, replay, question);
+  const facts = investigationAnswer(incident, replay, question);
+  const { topic, source, mode, timeZone, referenceTime, areaName, inside, total, unknown, startedAt, stale, observations } = facts;
   const time = t => new Date(t).toLocaleTimeString('sv-SE', { timeZone });
+  const canPhrase = ai.model && topic && !['cause', 'unsupported'].includes(topic);
+  const phrasing = canPhrase && localPhrasing(ai.model, question, facts, time);
+  async function enable() {
+    setAi({ status: 'loading' });
+    try {
+      setAi(await downloadPhrasingModel());
+    } catch {
+      setAi({ status: 'failed' });
+    }
+  }
   const responses = {
     place: `Den valda händelsen omfattar ${total} fordon.`,
     area: inside == null ? 'Antalet inom området är okänt.' : `${inside} berörda fordon observerades inom området.`,
@@ -37,8 +49,21 @@ export function InvestigationEvidence({ incident, replay }) {
           spellCheck={false} maxLength={180} required onChange={() => setQuestion('')} />
         <button>Fråga</button>
       </form>
+      {ai.status === 'off' && (
+        <div className="investigation__model">
+          <div>Lokal AI väljer svensk formulering (0,57 kB). Frågor och observationer stannar i fliken.</div>
+          <button type="button" onClick={enable}>Hämta lokal AI</button>
+          <button type="button" onClick={() => setAi({ status: 'declined' })}>Nej tack</button>
+        </div>
+      )}
+      {ai.status === 'unavailable' && <div>Webbläsaren saknar stöd för lokal AI. Svar visas utan AI.</div>}
+      {ai.status === 'loading' && <div role="status">Hämtar lokal AI…</div>}
+      {ai.status === 'failed' && <div role="status">Modellen kunde inte hämtas. Svar visas utan AI.</div>}
+      {ai.status === 'invalid' && <div role="status">Modellen kunde inte användas. Svar visas utan AI.</div>}
+      {canPhrase && !phrasing && <div role="status">Modellen kunde inte formulera ett säkert svar. Svar visas utan AI.</div>}
+      {ai.status === 'ready' && <button type="button" onClick={() => setAi({ status: 'off' })}>Stäng av lokal AI</button>}
       <section aria-label={topic ? 'Svar' : 'Fakta'}>
-        <div aria-live="polite">{responses[topic] ?? 'Fakta'}</div>
+        <div aria-live="polite">{phrasing ? `Lokal AI · ${phrasing}` : responses[topic] ?? 'Fakta'}</div>
         <div>{source} · {mode} · {time(referenceTime)}</div>
         {stale && <div>Datakällan är inaktuell. Läget kan ha ändrats.</div>}
         {topic !== 'start' && <div>Start {time(startedAt)}</div>}

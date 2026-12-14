@@ -1,0 +1,18 @@
+[
+  ["hur många fordon", "count"],
+  ["hur många fordon ingår", "count"],
+  ["hur många berörs", "count"],
+  ["hur många finns i området", "count"],
+  ["vilka fordon", "list"],
+  ["vilka är berörda", "list"],
+  ["vilka fordon finns i området", "list"],
+  ["vilka påverkas", "list"],
+  ["vad händer", "summary"],
+  ["vad hände här", "summary"],
+  ["var är händelsen", "summary"],
+  ["när började det", "start"],
+  ["när startade händelsen", "start"],
+  ["när inträffade det", "start"],
+  ["vilken tid", "clock"],
+  ["vilken tid gäller", "clock"]
+]
