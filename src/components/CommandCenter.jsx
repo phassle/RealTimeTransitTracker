@@ -14,18 +14,14 @@ import { SWEDEN_CENTER } from '../config/operators';
 import './CommandCenter.css';
 
 const INCIDENT_FOCUS_ZOOM = 14;
+const SLUSSEN_CENTER = [59.32, 18.072];
 
-// Command Center view — left: Incident Inbox, center: map, right: Incident
-// detail (Why-flagged evidence panel + timeline). The existing map view is
-// untouched; this is an additive, separate view (PRD #84). Selecting an
-// Incident focuses the map on its subject and highlights involved vehicles.
-//
 // `MapComponent` is injectable so tests can assert the focus wiring without a
 // real Leaflet instance. `now` is forwarded to useIncidents for deterministic
 // tests.
 // `cameras` is injectable so tests can supply a fixed webcam list without the
 // fetch; in the app it falls back to the curated/live webcam sources.
-export function CommandCenter({ vehicles = [], feeds = [], theme = 'light', MapComponent = Map, now, cameras: camerasProp }) {
+export function CommandCenter({ vehicles = [], feeds = [], place, onBoundsChange, onBackToMap, MapComponent = Map, now, cameras: camerasProp }) {
   const {
     incidents,
     feedStatuses,
@@ -45,12 +41,13 @@ export function CommandCenter({ vehicles = [], feeds = [], theme = 'light', MapC
   // over the map accent + right panel — the closed box is shaded, its in-area
   // vehicles are accented (reusing the highlight channel), and the ScenarioPanel
   // replaces the IncidentDetail. It never touches the Incident pipeline.
-  const scenarioActive = scenario.active != null;
+  const live = !replay.isReplaying && !replay.isDemo;
+  const scenarioActive = live && scenario.active != null;
   const scenarioArea = scenarioActive ? scenario.active.area : null;
 
   // Fetch the webcam list once (only when not injected); no polling, no impact
   // on the feed budget. Nearby ranking is a pure derivation over the selection.
-  const { cameras: fetchedCameras } = useWebcams(camerasProp === undefined);
+  const { cameras: fetchedCameras } = useWebcams(live && camerasProp === undefined);
   const cameras = camerasProp ?? fetchedCameras;
   const nearby = useMemo(
     () => nearbyWebcams(selectedIncident?.subject, cameras),
@@ -62,8 +59,11 @@ export function CommandCenter({ vehicles = [], feeds = [], theme = 'light', MapC
   const areaCenter = scenarioArea
     ? [(scenarioArea.south + scenarioArea.north) / 2, (scenarioArea.west + scenarioArea.east) / 2]
     : null;
-  const center = areaCenter ?? (focus ? focus.center : SWEDEN_CENTER);
-  const zoom = scenarioActive || focus ? INCIDENT_FOCUS_ZOOM : 6;
+  const [lat, lng] = areaCenter ?? focus?.center ?? (place === 'slussen' ? SLUSSEN_CENTER : SWEDEN_CENTER);
+  // Keep manual pan and zoom across polls, but refocus even at coincident coordinates on selection.
+  const center = useMemo(() => [lat, lng], [lat, lng, selectedIncidentId, scenarioActive]);
+  const focused = scenarioActive || (focus ? !focus.isDataProblem : place === 'slussen');
+  const zoom = focused ? INCIDENT_FOCUS_ZOOM : 6;
   const highlightedVehicleIds = scenarioActive
     ? scenario.impact?.inAreaVehicleIds ?? []
     : focus
@@ -93,37 +93,61 @@ export function CommandCenter({ vehicles = [], feeds = [], theme = 'light', MapC
     return ids;
   }, [selectedIncident, highlightedVehicleIds]);
 
+  const referenceTime = replay.viewedTime ?? replay.sessionEnd;
   return (
     <div className="command-center">
-      <aside className="command-center__inbox" aria-label="Incident inbox">
-        <h2 className="command-center__title">Incidents</h2>
-        <IncidentInbox
-          incidents={incidents}
-          selectedIncidentId={selectedIncidentId}
-          onSelect={selectIncident}
-        />
-        <FeedStatus statuses={feedStatuses} />
-        <button
-          type="button"
-          className="command-center__inject"
-          onClick={injectIncident}
-        >
-          ⚠ Inject demo incident
-        </button>
-        <button
-          type="button"
-          className="command-center__scenario"
-          onClick={scenario.loadPreset}
-        >
-          ◆ Close Slussen (what-if)
-        </button>
-      </aside>
+      <header className="command-center__header">
+        <strong>Transit</strong><span> / Command Center</span>
+        {onBackToMap && <button type="button" onClick={onBackToMap}>Back to map</button>}
+        <b>{replay.isDemo ? 'Recording' : live ? 'LIVE' : 'Replay'}</b>
+        {referenceTime != null && (
+          <time dateTime={new Date(referenceTime).toISOString()}>
+            {new Date(referenceTime).toLocaleTimeString('sv-SE')}
+          </time>
+        )}
+      </header>
+      <div className="command-center__rail">
+        <aside className="command-center__inbox" aria-label="Incident inbox">
+          <h2 className="command-center__title"><span>Incidents</span> <span>{incidents.length}</span></h2>
+          <IncidentInbox
+            incidents={incidents}
+            selectedIncidentId={selectedIncidentId}
+            onSelect={(id) => {
+              if (scenarioActive) scenario.exit();
+              selectIncident(id);
+            }}
+          />
+        </aside>
+        <aside className="command-center__detail" aria-label="Incident detail">
+          {scenarioActive ? (
+            <ScenarioPanel scenario={scenario.active} impact={scenario.impact} />
+          ) : (
+            <IncidentDetail incident={selectedIncident} webcams={live ? nearby : null} onVerify={verifyWebcam} />
+          )}
+        </aside>
+        <details className="command-center__tools">
+          <summary>Feeds &amp; tools</summary>
+          <FeedStatus statuses={feedStatuses} />
+          <RecordingControls recording={recording} />
+          {live && (
+            <>
+              <button type="button" className="command-center__inject" onClick={injectIncident}>
+                ⚠ Inject demo incident
+              </button>
+              <button type="button" className="command-center__scenario" onClick={scenario.loadPreset}>
+                ◆ Close Slussen (what-if)
+              </button>
+            </>
+          )}
+        </details>
+      </div>
       <main className="command-center__map" aria-label="Map">
         <MapComponent
           vehicles={displayedVehicles}
           center={center}
           zoom={zoom}
-          theme={theme}
+          theme="light"
+          onBoundsChange={onBoundsChange}
           highlightedVehicleIds={highlightedVehicleIds}
           predictedVehicleIds={predictedVehicleIds}
           scenarioArea={scenarioArea}
@@ -133,17 +157,11 @@ export function CommandCenter({ vehicles = [], feeds = [], theme = 'light', MapC
             Demo incident — synthetic content
           </div>
         )}
-        <ScenarioBanner scenario={scenario.active} onExit={scenario.exit} />
-        <ReplayControls replay={replay} />
-        <RecordingControls recording={recording} />
+        {scenarioActive && <ScenarioBanner scenario={scenario.active} onExit={scenario.exit} />}
       </main>
-      <aside className="command-center__detail" aria-label="Incident detail">
-        {scenarioActive ? (
-          <ScenarioPanel scenario={scenario.active} impact={scenario.impact} />
-        ) : (
-          <IncidentDetail incident={selectedIncident} webcams={nearby} onVerify={verifyWebcam} />
-        )}
-      </aside>
+      <footer aria-label="Replay timeline">
+        <ReplayControls replay={replay} selectedIncident={scenarioActive ? null : selectedIncident} />
+      </footer>
     </div>
   );
 }

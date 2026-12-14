@@ -180,6 +180,14 @@ export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], 
     };
   }, []);
 
+  // Replay and notice controls can change the available map area without a window resize.
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => mapInstanceRef.current?.invalidateSize());
+    observer.observe(mapRef.current);
+    return () => observer.disconnect();
+  }, []);
+
   // Swap tile layer when theme changes
   useEffect(() => {
     if (!mapInstanceRef.current || !tileLayerRef.current) return;
@@ -194,7 +202,9 @@ export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], 
       initialRenderRef.current = false;
       return;
     }
-    if (mapInstanceRef.current) {
+    if (mapInstanceRef.current && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      mapInstanceRef.current.setView(center, zoom, { animate: false });
+    } else if (mapInstanceRef.current) {
       mapInstanceRef.current.flyTo(center, zoom, { duration: 1 });
     }
   }, [center, zoom]);

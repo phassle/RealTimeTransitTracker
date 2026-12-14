@@ -35,7 +35,8 @@ function App() {
   const [mapCenter, setMapCenter] = useState([59.3293, 18.0686]);
   const [mapZoom, setMapZoom] = useState(11);
   const [viewportBounds, setViewportBounds] = useState(null);
-  const [view, setView] = useState('map'); // 'map' | 'command' — Command Center is additive (PRD #84)
+  const place = new URLSearchParams(window.location.search).get('place');
+  const [view, setView] = useState(place === 'slussen' ? 'command' : 'map');
   const [webcamsEnabled, setWebcamsEnabled] = useState(false);
   const [enabledCameraTypes, setEnabledCameraTypes] = useState(
     CAMERA_TYPE_DEFINITIONS.map(t => t.id),
@@ -106,7 +107,7 @@ function App() {
   // each aircraft forward along its track between polls so markers glide instead
   // of jumping/flickering (idea #51). A throttled poll keeps the last-good list,
   // so prediction simply keeps extrapolating from the last real fix.
-  const { aircraft, fetchedAt } = useAircraft(aircraftQuery, { enabled: isOnline, intervalMs: 10000 });
+  const { aircraft, fetchedAt } = useAircraft(aircraftQuery, { enabled: isOnline && view === 'map', intervalMs: 10000 });
   const predictedAircraft = useDeadReckoning(aircraft, fetchedAt);
 
   // Map Vehicle list = transit Vehicles ⧺ (predicted) aircraft Vehicles.
@@ -170,21 +171,33 @@ function App() {
     <button
       type="button"
       className="view-toggle"
-      onClick={() => setView(v => (v === 'map' ? 'command' : 'map'))}
+      onClick={() => setView('command')}
       style={{
-        position: 'absolute', top: 10, left: 10, zIndex: 1000,
+        position: 'absolute', top: 10, right: 56, zIndex: 1001,
         padding: '6px 12px', cursor: 'pointer',
       }}
     >
-      {view === 'map' ? 'Open Command Center' : 'Back to map'}
+      Open Command Center
     </button>
   );
 
   if (view === 'command') {
     return (
-      <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-        <CommandCenter vehicles={allVehicles} feeds={feedOutcomes} theme={theme} />
-        {viewToggle}
+      <div className="command-workspace">
+        <CommandCenter
+          vehicles={allVehicles}
+          feeds={feedOutcomes}
+          place={place}
+          onBoundsChange={setViewportBounds}
+          onBackToMap={() => {
+            if (place === 'slussen') {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('place');
+              window.history.replaceState(window.history.state, '', url);
+            }
+            setView('map');
+          }}
+        />
         <OfflineBanner isOnline={isOnline} />
         <PrivacyNotice />
       </div>

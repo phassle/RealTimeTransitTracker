@@ -48,7 +48,7 @@ export const FULL_MARKER_MIN_ZOOM = 12;
  *   selected Incident. Default: nothing highlighted (existing map view behaviour).
  *   isPredicted accents Downstream vehicles a selected Incident's projection
  *   forecasts will degrade (PRD #136). Styled distinctly from the highlight — a
- *   dashed violet ring vs the solid gold selection — so a forward-looking
+ *   dashed violet ring vs the solid orange selection — so a forward-looking
  *   Projection never reads as an observed selection on the ground. The highlight
  *   (observation) wins when a vehicle is both. Default: nothing predicted
  *   (existing map view behaviour).
@@ -170,13 +170,12 @@ export function createVehicleAdapter({ isHighlighted = () => false, isPredicted 
     let shadow = '0 2px 4px rgba(0,0,0,0.3)';
     const classNames = ['vehicle-marker'];
     if (state.highlighted) {
-      // Observed selection: solid gold ring.
-      border = '3px solid #ffd400';
-      shadow = '0 0 0 3px rgba(255,212,0,0.5), 0 2px 4px rgba(0,0,0,0.3)';
+      border = '3px solid #ff7218';
+      shadow = '0 0 0 3px rgba(255,114,24,0.45), 0 2px 4px rgba(0,0,0,0.3)';
       classNames.push('vehicle-marker--highlighted');
     } else if (state.predicted) {
       // Forecast (Projection): dashed violet ring — deliberately unlike the
-      // gold selection so a prediction never reads as an observation.
+      // orange selection so a prediction never reads as an observation.
       border = '2px dashed #8a6dff';
       shadow = '0 0 0 3px rgba(138,109,255,0.35), 0 2px 4px rgba(0,0,0,0.3)';
       classNames.push('vehicle-marker--predicted');
