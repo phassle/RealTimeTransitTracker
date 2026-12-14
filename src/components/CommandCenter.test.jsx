@@ -118,6 +118,16 @@ describe('CommandCenter', () => {
     expect(screen.getByText('No incidents')).toBeDefined();
   });
 
+  it('opens Slussen as a Live location without importing history or selecting an Incident', () => {
+    const { FakeMap, props } = makeFakeMap();
+    render(<CommandCenter place="slussen" vehicles={[]} cameras={[]} MapComponent={FakeMap} now={() => 12_000} />);
+    expect(props.last.center).toEqual([59.32, 18.072]);
+    expect(props.last.zoom).toBeGreaterThanOrEqual(14);
+    expect(screen.getByText('No incidents')).toBeDefined();
+    expect(screen.getByRole('slider').min).toBe('12000');
+    expect(screen.getByRole('slider').max).toBe('12000');
+  });
+
   it('renders the inbox and the map side by side', () => {
     const { FakeMap } = makeFakeMap();
     render(<CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={() => 0} />);
@@ -146,6 +156,18 @@ describe('CommandCenter', () => {
 
     expect(props.last.center).toEqual([59.3293, 18.0686]);
     expect(props.last.highlightedVehicleIds).toEqual(['sl:bus-1']);
+    const timeline = screen.getByLabelText('Replay timeline');
+    expect(within(timeline).getByLabelText('Incident start').dateTime).toBe(new Date(0).toISOString());
+    expect(within(timeline).getByLabelText('Last detection').dateTime).toBe(new Date(t).toISOString());
+
+    t = 7 * MIN;
+    rerender(<CommandCenter vehicles={movingAt(18.2)} MapComponent={FakeMap} now={now} />);
+    expect(props.last.vehicles).toEqual(movingAt(18.2));
+    expect(screen.getByRole('slider').value).toBe(String(t));
+    expect(screen.queryByText(/viewing the past/i)).toBeNull();
+
+    fireEvent.change(screen.getByRole('slider'), { target: { value: String(6 * MIN) } });
+    expect(screen.queryByLabelText('Nearby webcams')).toBeNull();
   });
 
   describe('downstream accent on the map (PRD #136)', () => {
@@ -228,6 +250,8 @@ describe('CommandCenter', () => {
       fireEvent.click(screen.getByRole('button', { name: /Feed outage · SL/ }));
 
       expect(props.last.predictedVehicleIds).toEqual([]);
+      expect(props.last.highlightedVehicleIds).toEqual([]);
+      expect(props.last.zoom).toBeLessThan(12);
     });
   });
 
@@ -482,6 +506,7 @@ describe('CommandCenter', () => {
     // Map now renders the past snapshot; an unmistakable past indicator shows.
     expect(props.last.vehicles).toEqual(movingAt(18.0));
     expect(screen.getByText(/viewing the past/i)).toBeDefined();
+    expect(screen.queryByRole('button', { name: /inject demo|close slussen/i })).toBeNull();
 
     // One click returns to live.
     fireEvent.click(screen.getByRole('button', { name: /return to live/i }));

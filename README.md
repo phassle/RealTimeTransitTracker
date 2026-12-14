@@ -12,6 +12,7 @@ Client-only React app for viewing real-time public-transport vehicles across Swe
 - **Region shortcuts** for jumping around Sweden
 - Optional **webcam layer** with type filters
 - **Command Center** view with incidents, replay, and feed-status monitoring
+  - Open `/?place=slussen` to start Live at Slussen. The link shares a location, not history. Choose an Incident to focus its Vehicles without rewinding. Orange marks the selection, start and latest detection within the session window; dashed violet marks Expected impact. Feeds & tools contains Recording and demo controls.
 - **Dark/light theme**, **offline banner**, **update prompt**, and **user location**
 - PWA build via Vite PWA
 

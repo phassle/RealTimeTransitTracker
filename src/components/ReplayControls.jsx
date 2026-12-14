@@ -8,16 +8,20 @@ import './ReplayControls.css';
 // history it does not have.
 
 function formatTime(t) {
-  return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return new Date(t).toLocaleTimeString('sv-SE');
 }
 
-export function ReplayControls({ replay }) {
+export function ReplayControls({ replay, selectedIncident }) {
   const { isReplaying, viewedTime, sessionStart, sessionEnd } = replay;
 
   // No observations yet → nothing to scrub.
   if (sessionStart == null || sessionEnd == null) return null;
 
   const value = viewedTime ?? sessionEnd;
+  const markers = [
+    ['Incident start', selectedIncident?.startedAt],
+    ['Last detection', selectedIncident?.lastUpdate],
+  ].filter(([, time]) => time != null && time >= sessionStart && time <= sessionEnd);
 
   return (
     <div className={`replay-controls${isReplaying ? ' replay-controls--past' : ''}`}>
@@ -30,13 +34,24 @@ export function ReplayControls({ replay }) {
           {replay.hasNewerUpdates && <span>Newer Live updates available</span>}
         </div>
       )}
+      <div className="replay-controls__markers">
+        {markers.map(([label, time]) => (
+          <time
+            key={label}
+            aria-label={label}
+            dateTime={new Date(time).toISOString()}
+            title={`${label} · ${formatTime(time)}`}
+            style={{ left: `${100 * (time - sessionStart) / (sessionEnd - sessionStart || 1)}%` }}
+          />
+        ))}
+      </div>
       <input
         className="replay-controls__slider"
         type="range"
         min={replay.historyUnavailable ? viewedTime : sessionStart}
         max={sessionEnd}
         value={value}
-        step={1000}
+        step="any"
         aria-label="Scrub the session window"
         onChange={(e) => replay.scrubTo(Number(e.target.value))}
       />

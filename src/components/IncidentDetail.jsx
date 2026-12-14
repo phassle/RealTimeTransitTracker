@@ -286,18 +286,20 @@ export function IncidentDetail({ incident = null, webcams = [], onVerify = null 
         </ol>
       </section>
 
-      <section className="incident-detail__webcams" aria-label="Nearby webcams">
-        <h3 className="incident-detail__heading">Nearby webcams</h3>
-        {webcams.length === 0 ? (
-          <p className="incident-webcams__empty">No webcams within range of this incident.</p>
-        ) : (
-          <ul className="incident-webcams" role="list">
-            {webcams.map((camera) => (
-              <WebcamItem key={camera.id} camera={camera} onVerify={onVerify} />
-            ))}
-          </ul>
-        )}
-      </section>
+      {webcams && (
+        <section className="incident-detail__webcams" aria-label="Nearby webcams">
+          <h3 className="incident-detail__heading">Nearby webcams</h3>
+          {webcams.length === 0 ? (
+            <p className="incident-webcams__empty">No webcams within range of this incident.</p>
+          ) : (
+            <ul className="incident-webcams" role="list">
+              {webcams.map((camera) => (
+                <WebcamItem key={camera.id} camera={camera} onVerify={onVerify} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
 }

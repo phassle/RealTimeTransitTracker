@@ -1,19 +1,25 @@
 .replay-controls {
-  position: absolute;
-  left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
-  z-index: 1000;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: min(560px, 90%);
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: rgba(27, 31, 36, 0.92);
+  padding: 14px 24px;
   color: #e8e8e8;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
   font-size: 12px;
+}
+
+.replay-controls__markers {
+  position: relative;
+  height: 6px;
+  margin: 0 8px;
+}
+
+.replay-controls__markers time {
+  position: absolute;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent);
 }
 
 .replay-controls--past {
@@ -39,7 +45,7 @@
 
 .replay-controls__slider {
   width: 100%;
-  accent-color: #f5a623;
+  accent-color: var(--accent);
 }
 
 .replay-controls__ends {
