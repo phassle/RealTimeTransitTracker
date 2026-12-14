@@ -127,6 +127,58 @@
   filter: saturate(0.46) contrast(0.92);
 }
 
+.command-center__map .leaflet-container { isolation: isolate; }
+
+.command-center__perspective {
+  position: absolute;
+  bottom: 52px;
+  left: 12px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  background: var(--surface);
+  font-size: 14px;
+  border-radius: 5px;
+}
+
+.slussen-view {
+  position: absolute;
+  inset: 0;
+  z-index: 450;
+}
+
+.slussen-view__credit,
+.slussen-view > span {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  background: #fffffff2;
+  color: #152739;
+  font: 11px/1.4 system-ui;
+  padding: 3px 7px;
+}
+
+.slussen-view__credit a { color: #004f78; }
+
+.command-center__perspective button {
+  background: var(--accent);
+  border: 0;
+  color: #192027;
+  font-weight: bold;
+  padding: 12px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.command-center__perspective label,
+.command-center__perspective span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  accent-color: var(--accent);
+}
+
 .command-center__detail,
 .command-center__tools,
 .command-center footer {
@@ -155,6 +207,7 @@
 }
 
 @media (max-width: 700px) {
+  .command-center__perspective { display: none; }
   .command-center {
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 1fr) 30% auto;

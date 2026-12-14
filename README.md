@@ -16,6 +16,15 @@ Client-only React app for viewing real-time public-transport vehicles across Swe
 - **Dark/light theme**, **offline banner**, **update prompt**, and **user location**
 - PWA build via Vite PWA
 
+### Slussen 3D (desktop)
+
+At `/?place=slussen`, `/?demo=slussen` or after selecting an Incident in
+the extract, choose **3D**, adjust **Tilt** (0–60°), pan or zoom, then
+choose **2D** to return. The same investigation stays selected. Buildings are
+generalised municipal blocks from 2022 laser data, not current construction.
+Mobile and unsupported browsers keep the Leaflet investigation.
+[Coverage, sources, rights and offline extraction](docs/slussen-3d.md).
+
 ### Slussen walkthrough
 
 Open [the Slussen demo](http://localhost:3000/?demo=slussen) on the Vite server,
@@ -70,7 +79,7 @@ to the [cookieless Privacy Notice](docs/adr/0001-cookieless-no-consent-popup.md)
 
 - **UI**: React 19, JSX
 - **Build**: Vite 7, ES modules
-- **Map**: Leaflet 1.9
+- **Map**: Leaflet 1.9; optional MapLibre GL JS 5 for Slussen 3D
 - **Data**: Trafiklab GTFS-RT protobuf feeds
 - **Parsing**: `gtfs-realtime-bindings`
 - **Tests**: Vitest + Testing Library

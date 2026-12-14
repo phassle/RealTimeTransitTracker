@@ -108,6 +108,72 @@ describe('CommandCenter', () => {
     });
   });
 
+  it('offers tilt on selecting Slussen from the regular Command Center while staying Live', () => {
+    const { FakeMap, props } = makeFakeMap();
+    const poll = minute => (
+      <CommandCenter vehicles={[{ ...stuck()[0], latitude: 59.32, longitude: 18.072 }]}
+        now={() => minute * MIN} cameras={[]} MapComponent={FakeMap} />
+    );
+    const { rerender } = render(poll(0));
+    for (let minute = 1; minute <= 5; minute++) rerender(poll(minute));
+    fireEvent.click(screen.getByRole('button', { name: /Line 4/ }));
+    fireEvent.click(screen.getByRole('button', { name: '3D' }));
+    expect(screen.getByText('LIVE')).toBeDefined();
+    expect(props.last.highlightedVehicleIds).toEqual(['sl:bus-1']);
+    const tilt = props.last.tilt;
+    fireEvent.change(within(screen.getByLabelText('Replay timeline')).getByRole('slider'), { target: { value: 3 * MIN } });
+    expect(props.last.tilt).toBe(tilt);
+    expect(props.last.highlightedVehicleIds).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /return to live/i }));
+    expect(props.last.tilt).toBe(tilt);
+    expect(props.last.highlightedVehicleIds).toEqual(['sl:bus-1']);
+  });
+
+  it('falls back to the complete Live investigation if the tilted map fails', () => {
+    const { FakeMap, props } = makeFakeMap();
+    const rows = slussenRecording.snapshots.at(-1).vehicles.map(({ timestamp, ...v }) => v);
+    const poll = minute => (
+      <CommandCenter vehicles={[...rows]} now={() => minute * MIN} cameras={[]} place="slussen"
+        investigationArea={testArea} MapComponent={FakeMap} />
+    );
+    const { rerender } = render(poll(0));
+    for (let minute = 1; minute <= 5; minute++) rerender(poll(minute));
+    fireEvent.click(screen.getByRole('button', { name: /3 vehicles/ }));
+    fireEvent.click(screen.getByRole('button', { name: '3D' }));
+    const { center, observedTrails, highlightedVehicleIds } = props.last;
+    act(() => props.last.onTiltUnavailable());
+    expect(screen.getByText(/3D unavailable/)).toBeDefined();
+    expect(screen.getByText('LIVE')).toBeDefined();
+    expect(props.last).toMatchObject({ tilt: null, center, vehicles: rows, observedTrails, highlightedVehicleIds, investigationGeometry: testArea.geometry });
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 4 * MIN } });
+    expect(props.last.highlightedVehicleIds).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /return to live/i }));
+    expect(screen.getByText('2 inom området, 3 i händelsen')).toBeDefined();
+  });
+
+  it('keeps the selected Recording evidence anchored across tilt, scrubbing and return to 2D', () => {
+    const { FakeMap, props } = makeFakeMap();
+    render(<CommandCenter demoRecording={slussenRecording} investigationArea={testArea} MapComponent={FakeMap} />);
+    fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles/ }));
+    const { center, vehicles, observedTrails, highlightedVehicleIds } = props.last;
+    const playhead = screen.getByRole('slider');
+    const end = playhead.value;
+    fireEvent.click(screen.getByRole('button', { name: '3D' }));
+    fireEvent.change(screen.getByLabelText('Tilt'), { target: { value: '55' } });
+    expect(playhead.value).toBe(end);
+    expect(props.last).toMatchObject({ tilt: 55, center, vehicles, observedTrails, highlightedVehicleIds, investigationGeometry: testArea.geometry });
+    fireEvent.change(playhead, { target: { value: Date.parse('2026-06-15T14:27:00+02:00') } });
+    expect(props.last.highlightedVehicleIds).toEqual(['demo:1', 'demo:2']);
+    expect(props.last.center).toEqual(center);
+    const earlier = props.last;
+    fireEvent.click(screen.getByRole('button', { name: '2D' }));
+    expect(props.last).toMatchObject({
+      tilt: null, center: earlier.center, vehicles: earlier.vehicles, observedTrails: earlier.observedTrails,
+      highlightedVehicleIds: earlier.highlightedVehicleIds, investigationGeometry: testArea.geometry,
+    });
+    expect(screen.getByText('2 inom området, 2 i händelsen')).toBeDefined();
+  });
+
   it('keeps Replay answers fixed through an outage and reports stale evidence on return to Live', () => {
     const { FakeMap } = makeFakeMap();
     const at = minute => new Date(2026, 6, 1, 14, minute).getTime();
