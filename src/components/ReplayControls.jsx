@@ -7,12 +7,12 @@ import './ReplayControls.css';
 // Bounded to "since tab open, capped at the rolling window" — never implies
 // history it does not have.
 
-function formatTime(t) {
-  return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-}
-
 export function ReplayControls({ replay }) {
-  const { isReplaying, viewedTime, sessionStart, sessionEnd } = replay;
+  const { isReplaying, viewedTime, sessionStart, sessionEnd, isDemo } = replay;
+  const formatTime = t => new Date(t).toLocaleTimeString(isDemo ? 'sv-SE' : [], {
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+    timeZone: isDemo ? 'Europe/Stockholm' : undefined,
+  });
 
   // No observations yet → nothing to scrub.
   if (sessionStart == null || sessionEnd == null) return null;
@@ -23,7 +23,7 @@ export function ReplayControls({ replay }) {
     <div className={`replay-controls${isReplaying ? ' replay-controls--past' : ''}`}>
       {isReplaying && (
         <div className="replay-controls__indicator" role="status">
-          <span className="replay-controls__badge">● Viewing the past</span>
+          <span className="replay-controls__badge">{isDemo ? '● Demo recording · Stockholm' : '● Viewing the past'}</span>
           <span className="replay-controls__time">{formatTime(viewedTime)}</span>
         </div>
       )}

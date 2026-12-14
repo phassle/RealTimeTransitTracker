@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Map } from './components/Map';
 import { CommandCenter } from './components/CommandCenter';
+import { slussenRecording } from './services/slussenRecording';
 import { ControlPanel } from './components/ControlPanel';
 // PROTOTYPE — fancy-interface variants, dev-only. Remove with src/components/prototype/. See NOTES.md.
 import { FancyControlPanel } from './components/prototype/FancyControlPanel';
@@ -35,7 +36,15 @@ function App() {
   const [mapCenter, setMapCenter] = useState([59.3293, 18.0686]);
   const [mapZoom, setMapZoom] = useState(11);
   const [viewportBounds, setViewportBounds] = useState(null);
-  const [view, setView] = useState('map'); // 'map' | 'command' — Command Center is additive (PRD #84)
+  const [view, setView] = useState(() =>
+    new URLSearchParams(window.location.search).get('demo') === 'slussen' ? 'demo' : 'map');
+  const isDemo = view === 'demo';
+  const exitDemo = (nextView) => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('demo');
+    window.history.replaceState(window.history.state, '', url);
+    setView(nextView);
+  };
   const [webcamsEnabled, setWebcamsEnabled] = useState(false);
   const [enabledCameraTypes, setEnabledCameraTypes] = useState(
     CAMERA_TYPE_DEFINITIONS.map(t => t.id),
@@ -84,7 +93,7 @@ function App() {
   const visibleOperators = viewportBounds ? getVisibleOperators(viewportBounds) : ['sl'];
 
   const { vehicles: allVehicles, feedOutcomes, error, loading, lastUpdate, refresh, activeOperators, effectiveInterval } =
-    useRealtimeVehicles(visibleOperators, 2000, isOnline);
+    useRealtimeVehicles(visibleOperators, 2000, isOnline && !isDemo);
 
   // Live aircraft overlay (PRD #165). Zoom-gated and viewport-bounded: below
   // AIRCRAFT_MIN_ZOOM the query is null, so the hook issues no request at all and
@@ -106,7 +115,7 @@ function App() {
   // each aircraft forward along its track between polls so markers glide instead
   // of jumping/flickering (idea #51). A throttled poll keeps the last-good list,
   // so prediction simply keeps extrapolating from the last real fix.
-  const { aircraft, fetchedAt } = useAircraft(aircraftQuery, { enabled: isOnline, intervalMs: 10000 });
+  const { aircraft, fetchedAt } = useAircraft(aircraftQuery, { enabled: isOnline && !isDemo, intervalMs: 10000 });
   const predictedAircraft = useDeadReckoning(aircraft, fetchedAt);
 
   // Map Vehicle list = transit Vehicles ⧺ (predicted) aircraft Vehicles.
@@ -170,7 +179,7 @@ function App() {
     <button
       type="button"
       className="view-toggle"
-      onClick={() => setView(v => (v === 'map' ? 'command' : 'map'))}
+      onClick={() => isDemo ? exitDemo('map') : setView(v => (v === 'map' ? 'command' : 'map'))}
       style={{
         position: 'absolute', top: 10, left: 10, zIndex: 1000,
         padding: '6px 12px', cursor: 'pointer',
@@ -180,10 +189,16 @@ function App() {
     </button>
   );
 
-  if (view === 'command') {
+  if (view === 'command' || isDemo) {
     return (
       <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-        <CommandCenter vehicles={allVehicles} feeds={feedOutcomes} theme={theme} />
+        <CommandCenter
+          vehicles={allVehicles}
+          feeds={feedOutcomes}
+          theme={theme}
+          demoRecording={isDemo ? slussenRecording : undefined}
+          onExitDemo={() => exitDemo('command')}
+        />
         {viewToggle}
         <OfflineBanner isOnline={isOnline} />
         <PrivacyNotice />

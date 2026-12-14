@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { CommandCenter } from './CommandCenter';
+import { slussenRecording } from '../services/slussenRecording';
+import { vehiclePopupContent } from '../services/vehicleAdapter';
 
 const MIN = 60 * 1000;
 
@@ -27,6 +30,73 @@ function makeFakeMap() {
 }
 
 describe('CommandCenter', () => {
+  it('labels the Recording through scrubbing and drops all demo evidence on exit', () => {
+    const { FakeMap, props } = makeFakeMap();
+    function Presenter() {
+      const [demo, setDemo] = useState(slussenRecording);
+      return <CommandCenter vehicles={stuck()} MapComponent={FakeMap} cameras={[]}
+        demoRecording={demo} onExitDemo={() => setDemo(undefined)} />;
+    }
+    render(<Presenter />);
+    const map = screen.getByRole('main');
+    expect(within(map).getByRole('note').textContent).toMatch(/Slussen demo/i);
+    expect(within(map).getByRole('status').textContent).toMatch(/demo.*14:32:30/i);
+    const popup = vehiclePopupContent(props.last.vehicles[0]);
+    expect(popup).toMatch(/demo recording.*14:32:30/is);
+    expect(popup).not.toMatch(/Follow|Bearing|Speed/);
+    fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles.*14:32/ }));
+    const detail = screen.getByLabelText('Incident detail');
+    expect(within(detail).getByRole('note').textContent).toMatch(/demo recording/i);
+    expect(within(detail).getByLabelText('Incident timeline').textContent).toMatch(/Demo.*14:32/);
+    fireEvent.change(screen.getByRole('slider'), { target: { value: Date.parse('2026-06-15T14:27:00+02:00') } });
+    expect(props.last.vehicles.map(v => v.id)).toEqual(['demo:1', 'demo:2']);
+    expect(within(map).getByRole('status').textContent).toMatch(/demo.*14:27:00/i);
+    fireEvent.click(screen.getByRole('button', { name: /Return to live/i }));
+    expect(props.last.vehicles).toEqual(stuck());
+    expect(props.last.highlightedVehicleIds).toEqual([]);
+    expect(screen.queryByText(/demo:|Slussen demo|Demo recording/i)).toBeNull();
+  });
+
+  it.each([
+    null,
+    { ...slussenRecording, version: -1 },
+    { ...slussenRecording, snapshots: [] },
+    { ...slussenRecording, snapshots: [{ time: 1, vehicles: [null] }] },
+  ])('rejects a broken demo without showing Live or replacing its history (%#)', (input) => {
+    const { FakeMap, props } = makeFakeMap();
+    const view = (time, demoRecording) => (
+      <CommandCenter vehicles={stuck()} now={() => time} MapComponent={FakeMap} demoRecording={demoRecording} />
+    );
+    const { rerender } = render(view(0));
+    rerender(view(5 * MIN, input));
+    expect(screen.getByRole('alert').textContent).toMatch(/Slussen.*could not be loaded/);
+    expect(screen.queryByTestId('fake-map')).toBeNull();
+    rerender(view(6 * MIN));
+    fireEvent.click(screen.getByRole('button', { name: /Line 4/ }));
+    expect(props.last.highlightedVehicleIds).toEqual(['sl:bus-1']);
+    expect(screen.getByRole('slider').min).toBe('0');
+  });
+
+  it('reopens the same isolated Slussen evidence despite different Live polls', () => {
+    const { FakeMap, props } = makeFakeMap();
+    const open = (vehicles) => (
+      <CommandCenter vehicles={vehicles} MapComponent={FakeMap} demoRecording={slussenRecording} />
+    );
+    const first = render(open(stuck()));
+    fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles/ }));
+    const evidence = () => screen.getByLabelText('Why flagged?').textContent;
+    const original = evidence();
+    expect(original).toContain('demo:3');
+    expect(props.last.highlightedVehicleIds).toEqual(['demo:1', 'demo:2', 'demo:3']);
+    first.rerender(open(movingAt(19)));
+    expect(props.last.vehicles.map(v => v.id)).toEqual(['demo:1', 'demo:2', 'demo:3']);
+    expect(evidence()).toBe(original);
+    first.unmount();
+    render(open([]));
+    fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles/ }));
+    expect(evidence()).toBe(original);
+  });
+
   it('renders the inbox and the map side by side', () => {
     const { FakeMap } = makeFakeMap();
     render(<CommandCenter vehicles={stuck()} MapComponent={FakeMap} now={() => 0} />);

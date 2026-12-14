@@ -20,11 +20,6 @@ import './IncidentDetail.css';
 // corresponding Anomaly on the timeline, so the analyst can audit the
 // reasoning. There are no orphan claims — each references a real timeline entry.
 
-function formatTime(t) {
-  if (t == null) return '';
-  return new Date(t).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
-}
-
 function joinOrDash(values) {
   return values.length > 0 ? values.join(', ') : '—';
 }
@@ -103,6 +98,9 @@ export function IncidentDetail({ incident = null, webcams = [], onVerify = null 
   ].sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
 
   const isDemo = incident.demo === true;
+  const formatTime = t => t == null ? '' : new Date(t).toLocaleTimeString('sv-SE', {
+    hour: '2-digit', minute: '2-digit', timeZone: incident.demoRecording ? 'Europe/Stockholm' : undefined,
+  });
   // Expected impact is a Projection — a forward-looking forecast, never an
   // observation. Rendered only for geographic Incidents that currently have one;
   // it retracts (the section disappears) the moment the projection is null.
@@ -120,7 +118,9 @@ export function IncidentDetail({ incident = null, webcams = [], onVerify = null 
       )}
       {isDemo && (
         <header className="incident-detail__demo" role="note">
-          Injected demo incident — synthetic content, not a real detection
+          {incident.demoRecording
+            ? 'Slussen demo recording — fictional observations'
+            : 'Injected demo incident — synthetic content, not a real detection'}
         </header>
       )}
       {isOutage && (

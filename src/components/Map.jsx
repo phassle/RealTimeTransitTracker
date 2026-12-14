@@ -133,6 +133,8 @@ export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], 
         animateAddingMarkers: false,
       }).addTo(map);
       vehicleCollectionRef.current = createMarkerCollection(markerLayerRef.current);
+      // A new Leaflet layer is empty even if StrictMode reuses the same Recording.
+      highlightStateRef.current.vehicles = null;
 
       // Clustered layer for webcam markers — second adapter on the marker-collection module.
       cameraClusterRef.current = L.markerClusterGroup({

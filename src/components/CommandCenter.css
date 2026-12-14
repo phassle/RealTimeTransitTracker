@@ -1,3 +1,13 @@
+.command-center__demo-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  height: 100%;
+  background: #1b1f24;
+  color: #ffd60a;
+}
+
 .command-center {
   display: grid;
   grid-template-columns: 340px 1fr 360px;
