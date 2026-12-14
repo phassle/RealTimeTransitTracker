@@ -21,7 +21,7 @@ export const TRIP_MAPPING_CACHE_NAME = 'trip-mapping';
 
 export const TRIP_MAPPING_GLOB = '**/trip-mapping*.json';
 export const precacheGlobPatterns = ['**/*.{js,css,html,ico,png,svg,woff2}'];
-export const precacheGlobIgnores = [TRIP_MAPPING_GLOB];
+export const precacheGlobIgnores = [TRIP_MAPPING_GLOB, '**/slussenScene-*'];
 
 // RegExp patterns are used directly in runtimeCacheRoutes so Workbox can
 // serialise them cleanly into the generated sw.js without closure references.

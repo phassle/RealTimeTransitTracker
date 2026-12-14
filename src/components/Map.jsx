@@ -8,6 +8,7 @@ import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import { createMarkerCollection } from '../services/markerCollection';
 import { createVehicleAdapter, FULL_MARKER_MIN_ZOOM } from '../services/vehicleAdapter';
 import { createWebcamAdapter } from '../services/webcamAdapter';
+import { SlussenView } from './SlussenView';
 
 const EMPTY_VEHICLE_IDS = [];
 const EMPTY_FOLLOWED_VEHICLE_IDS = [];
@@ -45,7 +46,7 @@ function updateIdSet(state, nextIds) {
   return true;
 }
 
-export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], zoom = 11, onBoundsChange = null, theme = 'light', highlightedVehicleIds = EMPTY_VEHICLE_IDS, predictedVehicleIds = EMPTY_VEHICLE_IDS, userLocation = null, followedVehicleIds = EMPTY_FOLLOWED_VEHICLE_IDS, onFollowToggle = NOOP, followPosition = null, onMapClick = NOOP, scenarioArea = null, observedTrails, investigationGeometry = null }) {
+export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], zoom = 11, onBoundsChange = null, theme = 'light', highlightedVehicleIds = EMPTY_VEHICLE_IDS, predictedVehicleIds = EMPTY_VEHICLE_IDS, userLocation = null, followedVehicleIds = EMPTY_FOLLOWED_VEHICLE_IDS, onFollowToggle = NOOP, followPosition = null, onMapClick = NOOP, scenarioArea = null, observedTrails, investigationGeometry = null, tilt = null, onTiltUnavailable }) {
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
   // Singleton User location marker (PRD #111). A single circle marker managed
@@ -103,8 +104,8 @@ export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], 
 
   // Keep callback ref up to date
   useEffect(() => {
-    onBoundsChangeRef.current = onBoundsChange;
-  }, [onBoundsChange]);
+    onBoundsChangeRef.current = tilt === null ? onBoundsChange : null;
+  }, [onBoundsChange, tilt]);
 
   // Initialize map
   useEffect(() => {
@@ -322,13 +323,15 @@ export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], 
   }, [userLocation, theme]);
 
   return (
-    <div
-      ref={mapRef}
-      style={{
-        width: '100%',
-        height: '100%',
-        position: 'relative'
-      }}
-    />
+    <>
+      <div ref={mapRef} inert={tilt !== null}
+        style={{ width: '100%', height: '100%', position: 'relative' }} />
+      {tilt !== null && (
+        <SlussenView leaflet={mapInstanceRef} tilt={tilt} center={center} zoom={zoom}
+          onUnavailable={onTiltUnavailable} onBoundsChange={onBoundsChange}
+          vehicles={vehicles} highlighted={highlightedVehicleIds} predicted={predictedVehicleIds}
+          trails={observedTrails} area={investigationGeometry} />
+      )}
+    </>
   );
 }

@@ -116,11 +116,29 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
     ? [(scenarioArea.south + scenarioArea.north) / 2, (scenarioArea.west + scenarioArea.east) / 2]
     : null;
   const slussen = replay.isDemo || place === 'slussen';
-  const [lat, lng] = areaCenter ?? focus?.center ?? (slussen ? SLUSSEN_CENTER : SWEDEN_CENTER);
-  // Keep manual pan and zoom across polls, but refocus even at coincident coordinates on selection.
-  const center = useMemo(() => [lat, lng], [lat, lng, selectedIncidentId, scenarioActive]);
-  const focused = scenarioActive || (focus ? !focus.isDataProblem : slussen);
-  const zoom = replay.isDemo ? 16 : focused ? INCIDENT_FOCUS_ZOOM : 6;
+  const [tilt, setTilt] = useState(null);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    const mobile = window.matchMedia?.('(max-width: 700px), (max-height: 500px)');
+    const reset = () => { if (mobile.matches) setTilt(null); };
+    mobile?.addEventListener('change', reset);
+    return () => mobile?.removeEventListener('change', reset);
+  }, []);
+  // Focus once per selection. A different membership at the playhead must not
+  // move a manually panned camera, even before the Incident first appeared.
+  const { center, zoom } = useMemo(() => {
+    const focused = scenarioActive || (focus ? !focus.isDataProblem : slussen);
+    return {
+      center: [...(areaCenter ?? focus?.center ?? (slussen ? SLUSSEN_CENTER : SWEDEN_CENTER))],
+      zoom: replay.isDemo ? 16 : focused ? INCIDENT_FOCUS_ZOOM : 6,
+    };
+  }, [selectedIncidentId, scenarioActive, slussen, replay.isDemo]);
+  // Municipal extract coverage, not the Investigation area.
+  const canTilt = !scenarioActive && center[0] >= 59.3165 && center[0] <= 59.3265 &&
+    center[1] >= 18.063 && center[1] <= 18.080;
+  useEffect(() => {
+    if (!canTilt) setTilt(null);
+  }, [canTilt]);
   const highlightedVehicleIds = scenarioActive
     ? scenario.impact?.inAreaVehicleIds ?? []
     : focus
@@ -217,6 +235,11 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
       </div>
       <main className="command-center__map" aria-label="Map">
         <MapComponent
+          tilt={canTilt ? tilt : null}
+          onTiltUnavailable={() => {
+            setTilt(null);
+            setUnavailable(true);
+          }}
           vehicles={displayedVehicles}
           center={center}
           zoom={zoom}
@@ -228,6 +251,23 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
           scenarioArea={scenarioArea}
           investigationGeometry={scenarioActive ? null : selectedIncident?.investigation?.geometry ?? null}
         />
+        {canTilt && (
+          <div className="command-center__perspective">
+            <button type="button" onClick={() => {
+              setUnavailable(false);
+              setTilt(tilt === null ? 45 : null);
+            }}>
+              {tilt === null ? '3D' : '2D'}
+            </button>
+            {unavailable && <span role="status">3D unavailable · Showing 2D</span>}
+            {tilt !== null && (
+              <label>Tilt
+                <input aria-label="Tilt" type="range" min="0" max="60" value={tilt} onChange={event => setTilt(Number(event.target.value))} />
+                {tilt}°
+              </label>
+            )}
+          </div>
+        )}
         {(replay.isDemo || selectedIncident?.demo) && !scenarioActive && (
           <div className="command-center__demo-overlay" role="note">
             {replay.isDemo ? 'Slussen demo — fictional observations' : 'Demo incident — synthetic content'}
