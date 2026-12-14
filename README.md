@@ -34,6 +34,29 @@ A missing beginning is labeled. Before the first detection, Replay shows
 the observations but not the later Incident or its membership. Scrubbing
 stops playback; reaching the end does not automatically return to Live.
 
+### Optional Swedish phrasing
+
+Ask **Vad händer vid Slussen?**, **Vilka fordon berörs?** or **Vilken tid gäller?**
+with or without **Hämta lokal AI**. The button downloads the 570-byte
+[Swedish exemplar model](public/models/sv-phrasing.json) from this site.
+These original, hand-labelled synthetic questions and the
+[inference code](src/services/localPhrasing.js) are distributed under the
+project's ISC license. No third-party model, service or additional attribution
+is involved. The size shown is the model payload, before transfer compression.
+
+This is a CPU-only nearest-neighbour classifier, not generative AI. It compares
+character trigrams of the question to labelled examples to choose a phrasing
+(e.g. count versus list). Only an allowed style for the supported question can
+render; all values come from the same selected-time facts as the standard answer.
+Unknown causes and unsupported questions bypass inference. The **Lokal AI**
+label marks model-assisted answers. No GPU, account or cloud fallback is needed.
+
+The download requires Fetch and explicit opt-in. The service worker skips the
+model, the request bypasses HTTP caching, and neither the model choice nor
+investigation questions or observations are persisted by this feature. Only
+the static model is requested; inference is synchronous in this tab. No change
+to the [cookieless Privacy Notice](docs/adr/0001-cookieless-no-consent-popup.md).
+
 ## Current transport modes
 
 - Metro
