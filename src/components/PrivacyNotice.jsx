@@ -1,4 +1,5 @@
 import { useNoticeAcknowledgement } from '../hooks/useNoticeAcknowledgement';
+import { MUNICIPAL_METADATA } from '../config/endpoints';
 import './PrivacyNotice.css';
 
 export function PrivacyNotice() {
@@ -30,7 +31,11 @@ export function PrivacyNotice() {
           >
             OpenStreetMap
           </a>
-          . Webcam data:{' '}
+          . Slussen 3D:{' '}
+          <a href={MUNICIPAL_METADATA} target="_blank" rel="noopener noreferrer">
+            Stockholms stad, Stadsbyggnadskontoret
+          </a>{' '}
+          (adapted open LOD1 data, 2022 laser scan). Webcam data:{' '}
           <a
             href="https://www.trafikverket.se/"
             target="_blank"
