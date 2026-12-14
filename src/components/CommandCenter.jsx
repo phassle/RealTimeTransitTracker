@@ -17,24 +17,28 @@ import './CommandCenter.css';
 const INCIDENT_FOCUS_ZOOM = 14;
 const SLUSSEN_CENTER = [59.32, 18.072];
 const EMPTY = [];
+// SL's Site is an anchor, not a perimeter. See docs/investigation-area.md.
+const SLUSSEN_AREA = { name: 'Slussen', geometry: null };
 
 // `MapComponent` is injectable so tests can assert the focus wiring without a
 // real Leaflet instance. `now` is forwarded to useIncidents for deterministic
 // tests.
 // `cameras` is injectable so tests can supply a fixed webcam list without the
 // fetch; in the app it falls back to the curated/live webcam sources.
-export function CommandCenter({ vehicles = EMPTY, feeds = EMPTY, now, demoRecording, onExitDemo, ...props }) {
-  const live = useIncidents(vehicles, { now, feeds });
+export function CommandCenter({ vehicles = EMPTY, feeds = EMPTY, now, demoRecording, onExitDemo, investigationArea, ...props }) {
+  const live = useIncidents(vehicles, {
+    now, feeds, investigationArea: investigationArea ?? (props.place === 'slussen' ? SLUSSEN_AREA : null),
+  });
   if (demoRecording !== undefined) {
-    return <DemoSession input={demoRecording} onExit={onExitDemo} {...props} />;
+    return <DemoSession input={demoRecording} onExit={onExitDemo} investigationArea={investigationArea} {...props} />;
   }
   return <Workspace session={live} {...props} />;
 }
 
 // Keep the Live session mounted but import only into this disposable session.
 // A stable empty input prevents poll effects from appending to the Recording.
-function DemoSession({ input, onExit, ...props }) {
-  const session = useIncidents(EMPTY);
+function DemoSession({ input, onExit, investigationArea = SLUSSEN_AREA, ...props }) {
+  const session = useIncidents(EMPTY, { investigationArea });
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     try {
@@ -198,6 +202,7 @@ function Workspace({ session, place, onBoundsChange, onBackToMap, MapComponent =
           highlightedVehicleIds={highlightedVehicleIds}
           predictedVehicleIds={predictedVehicleIds}
           scenarioArea={scenarioArea}
+          investigationGeometry={scenarioActive ? null : selectedIncident?.investigation?.geometry ?? null}
         />
         {(replay.isDemo || selectedIncident?.demo) && !scenarioActive && (
           <div className="command-center__demo-overlay" role="note">

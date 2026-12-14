@@ -45,7 +45,7 @@ function updateIdSet(state, nextIds) {
   return true;
 }
 
-export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], zoom = 11, onBoundsChange = null, theme = 'light', highlightedVehicleIds = EMPTY_VEHICLE_IDS, predictedVehicleIds = EMPTY_VEHICLE_IDS, userLocation = null, followedVehicleIds = EMPTY_FOLLOWED_VEHICLE_IDS, onFollowToggle = NOOP, followPosition = null, onMapClick = NOOP, scenarioArea = null }) {
+export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], zoom = 11, onBoundsChange = null, theme = 'light', highlightedVehicleIds = EMPTY_VEHICLE_IDS, predictedVehicleIds = EMPTY_VEHICLE_IDS, userLocation = null, followedVehicleIds = EMPTY_FOLLOWED_VEHICLE_IDS, onFollowToggle = NOOP, followPosition = null, onMapClick = NOOP, scenarioArea = null, investigationGeometry = null }) {
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
   // Singleton User location marker (PRD #111). A single circle marker managed
@@ -243,6 +243,15 @@ export function Map({ vehicles = [], cameras = [], center = [59.3293, 18.0686], 
   useEffect(() => {
     webcamCollectionRef.current?.update(cameras, webcamAdapterRef.current);
   }, [cameras]);
+
+  useEffect(() => {
+    if (!mapInstanceRef.current || !investigationGeometry) return;
+    const layer = L.geoJSON(investigationGeometry, {
+      interactive: false, smoothFactor: 0,
+      style: { color: '#006960', weight: 3, fillOpacity: 0.09 },
+    }).addTo(mapInstanceRef.current);
+    return () => layer.remove();
+  }, [investigationGeometry]);
 
   // Scenario closed-area overlay: draw the shaded box while a closure is active,
   // remove it on exit. An amber, dashed, semi-transparent rectangle — clearly a

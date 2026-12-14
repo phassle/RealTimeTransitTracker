@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createIncidentHistory, recordingHistory } from '../services/incidentHistory';
 import { predictImpact } from '../services/etaProjection';
+import { investigatePositions } from '../services/investigationArea';
 import { computeScenarioImpact, buildPresetScenario } from '../services/scenarioImpact';
 import { buildInjectedAnomalies } from '../services/injectedIncident';
 import { operatorFeedStatuses } from '../services/feedStatus';
@@ -13,7 +14,7 @@ import { OPERATORS, OPERATOR_MAP, SWEDEN_CENTER } from '../config/operators';
 //
 // Selecting an Incident exposes a `focus` (map centre + involved vehicle ids)
 // so the view can focus the map on the subject and highlight the vehicles.
-export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = {}) {
+export function useIncidents(vehicles, { now = () => Date.now(), feeds = [], investigationArea } = {}) {
   const [history] = useState(createIncidentHistory);
 
   // Latest per-operator fetch outcomes, read inside the poll effect. Kept in a
@@ -91,6 +92,7 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
     },
   }), [source, imported, isReplaying, replayTime, sessionRange, past]);
 
+  const referenceTime = replayTime ?? sessionRange?.end;
   const selectedIncident = useMemo(() => {
     const base = incidents.find((i) => i.id === selectedIncidentId) ?? null;
     if (!base) return null;
@@ -103,9 +105,10 @@ export function useIncidents(vehicles, { now = () => Date.now(), feeds = [] } = 
       : null;
     const verifications = imported ? [] : (verificationsById[base.id] ?? [])
       .filter((entry) => replayTime === null || entry.verifiedAt <= replayTime);
-    return { ...base, verifications, projection };
+    const investigation = investigatePositions(base, source.buffer.snapshots(), referenceTime, investigationArea);
+    return { ...base, verifications, projection, investigation };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [incidents, selectedIncidentId, verificationsById, replayTime, imported]);
+  }, [incidents, selectedIncidentId, verificationsById, replayTime, imported, source, referenceTime, investigationArea]);
 
   // Mark a Webcam as a Verification of the selected Incident; lands on the
   // Incident's timeline (PRD #84 story 21). No-op if nothing is selected.

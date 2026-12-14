@@ -6,6 +6,14 @@ import { slussenRecording } from '../services/slussenRecording';
 import { vehiclePopupContent } from '../services/vehicleAdapter';
 
 const MIN = 60 * 1000;
+// Artificial test polygon only. Demo 1 inside, 2 on the east edge, 3 outside.
+const testArea = {
+  name: 'Testyta',
+  geometry: {
+    type: 'Polygon',
+    coordinates: [[[18.072, 59.319], [18.0731, 59.319], [18.0731, 59.321], [18.072, 59.321], [18.072, 59.319]]],
+  },
+};
 
 // Fresh array each poll so useIncidents' effect re-runs.
 function stuck() {
@@ -30,6 +38,83 @@ function makeFakeMap() {
 }
 
 describe('CommandCenter', () => {
+  it('ages the last position at the playhead, never counting a later poll with a backdated fix', () => {
+    const { FakeMap } = makeFakeMap();
+    const vehicles = slussenRecording.snapshots.at(-1).vehicles.map(({ timestamp, ...v }) => v);
+    const poll = (minute, rows = vehicles) => (
+      <CommandCenter vehicles={[...rows]} cameras={[]} MapComponent={FakeMap} now={() => minute * MIN} investigationArea={testArea} />
+    );
+    const { rerender } = render(poll(0));
+    for (let t = 1; t <= 5; t++) rerender(poll(t));
+    fireEvent.click(screen.getByRole('button', { name: /3 vehicles/ }));
+    expect(screen.getByText('2 inom området, 3 i händelsen')).toBeDefined();
+    const pair = vehicles.slice(0, 2);
+    rerender(poll(7, pair));
+    expect(screen.queryByText(/okänd position/)).toBeNull();
+    rerender(poll(8, pair));
+    expect(screen.getByText('1 okänd position')).toBeDefined();
+    expect(screen.getByText('2 inom området, 3 i händelsen')).toBeDefined();
+    rerender(poll(9, [...pair, { ...vehicles[2], longitude: 18.0725, timestamp: 8 * 60 }]));
+    expect(screen.getByText('3 inom området, 3 i händelsen')).toBeDefined();
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 8 * MIN } });
+    expect(screen.getByText('2 inom området, 3 i händelsen')).toBeDefined();
+    expect(screen.getByText('1 okänd position')).toBeDefined();
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 7 * MIN } });
+    expect(screen.queryByText(/okänd position/)).toBeNull();
+  });
+
+  it('uses the same boundary for the overlay and inclusive counts as Replay membership changes', () => {
+    const { FakeMap, props } = makeFakeMap();
+    render(<CommandCenter demoRecording={slussenRecording} investigationArea={testArea} MapComponent={FakeMap} />);
+    fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles/ }));
+    expect(screen.getByText('2 inom området, 3 i händelsen')).toBeDefined();
+    expect(props.last.investigationGeometry).toEqual(testArea.geometry);
+    fireEvent.change(screen.getByRole('slider'), { target: { value: Date.parse('2026-06-15T14:27:00+02:00') } });
+    expect(screen.getByText('2 inom området, 2 i händelsen')).toBeDefined();
+    fireEvent.change(screen.getByRole('slider'), { target: { value: Date.parse('2026-06-15T14:20:00+02:00') } });
+    expect(screen.queryByLabelText('Undersökningsområde')).toBeNull();
+    expect(props.last.investigationGeometry).toBeNull();
+  });
+
+  it('does not refresh a frozen fix or fall back from missing coordinates to a prior position', () => {
+    const { FakeMap } = makeFakeMap();
+    const poll = (minute, fix) => (
+      <CommandCenter vehicles={[{ ...stuck()[0], ...fix }]} cameras={[]} MapComponent={FakeMap}
+        now={() => minute * MIN} place="slussen" />
+    );
+    const { rerender } = render(poll(0));
+    for (let t = 1; t <= 5; t++) rerender(poll(t, { timestamp: 60 }));
+    fireEvent.click(screen.getByRole('button', { name: /Line 4/ }));
+    expect(screen.getByText('Områdesgräns saknas')).toBeDefined();
+    expect(screen.getByText('1 okänd position')).toBeDefined();
+    rerender(poll(6, { timestamp: 360 }));
+    expect(screen.queryByText('1 okänd position')).toBeNull();
+    rerender(poll(7, { latitude: null }));
+    expect(screen.getByText('1 okänd position')).toBeDefined();
+  });
+
+  it('never treats a Site point as an Investigation area', () => {
+    const { FakeMap, props } = makeFakeMap();
+    const site = { name: 'Test', geometry: { type: 'Point', coordinates: [18, 59] } };
+    render(<CommandCenter demoRecording={slussenRecording} investigationArea={site} MapComponent={FakeMap} />);
+    fireEvent.click(screen.getByRole('button', { name: /Demo.*3 vehicles/ }));
+    expect(screen.getByText('Områdesgräns saknas')).toBeDefined();
+    expect(props.last.investigationGeometry).toBeNull();
+  });
+
+  it('keeps totals without inventing an area or positions for an injected Incident', () => {
+    const { FakeMap, props } = makeFakeMap();
+    render(<CommandCenter vehicles={[]} cameras={[]} MapComponent={FakeMap} now={() => 1000} />);
+    fireEvent.click(screen.getByRole('button', { name: /Inject demo incident/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Demo.*2 vehicles/ }));
+    const area = screen.getByLabelText('Undersökningsområde');
+    expect(area.textContent).toContain('Områdesgräns saknas');
+    expect(area.textContent).toContain('2 i händelsen');
+    expect(area.textContent).toContain('2 okända positioner');
+    expect(area.textContent).not.toContain('inom området');
+    expect(props.last.investigationGeometry).toBeNull();
+  });
+
   it('scrubs the whole Incident to 14:27, excluding later arrivals and resolution until Live', () => {
     const { FakeMap, props } = makeFakeMap();
     const at = (minute) => new Date(2026, 6, 1, 14, minute).getTime();
@@ -327,6 +412,8 @@ describe('CommandCenter', () => {
 
       expect(props.last.predictedVehicleIds).toEqual([]);
       expect(props.last.highlightedVehicleIds).toEqual([]);
+      expect(props.last.investigationGeometry).toBeNull();
+      expect(screen.queryByLabelText('Undersökningsområde')).toBeNull();
       expect(props.last.zoom).toBeLessThan(12);
     });
   });
