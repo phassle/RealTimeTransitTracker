@@ -27,6 +27,7 @@
     "gtfs-realtime-bindings": "^1.1.1",
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "^1.5.3",
+    "maplibre-gl": "^5.24.2",
     "node-fetch": "^3.3.2",
     "point-in-polygon-hao": "^1.2.4",
     "react": "^19.2.4",

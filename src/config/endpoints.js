@@ -6,6 +6,8 @@ export const TRAFIKLAB_FEED_BASE = 'https://opendata.samtrafiken.se/gtfs-rt-swed
 
 export const TRIP_MAPPING_URL = '/data/trip-mapping.json';
 
+export const MUNICIPAL_METADATA = 'https://dataportalen.stockholm.se/dataportalen/srv/api/records/88d3b57c-a914-4922-97a6-a9a76b1e0175/formatters/xml';
+
 // airplanes.live — unauthenticated, CORS-open (access-control-allow-origin: *),
 // so it is fetched directly from the browser with no proxy (ADR 0001 intact),
 // under Non-Commercial Use / no SLA. Disclosed in the Privacy Notice; chosen and
@@ -16,7 +18,7 @@ export const AIRPLANES_LIVE_BASE = 'https://api.airplanes.live/v2';
 export const LIGHT_TILES = {
   urlTemplate: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
   attribution:
-    '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Data: <a href="https://trafiklab.se">Trafiklab</a>',
+    '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> | Data: <a href="https://trafiklab.se">Trafiklab</a>',
 };
 
 export const DARK_TILES = {
